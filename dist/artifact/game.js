@@ -12940,6 +12940,7 @@ function updateTextHUD(dt) {
   }
   $('status').textContent = G.state === 'play' && P ? `${where} · ${dateString(G.time)} · ${clockString(G.time)}${G.weather !== 'clear' && (G.area.kind === 'city' || G.area.kind === 'land') ? ' · ' + G.weather : ''}${G.flying || settings.dbgStamina ? ' · debug: ' + [G.flying && 'flying', G.flying && settings.dbgNoClip && 'no clip', settings.dbgStamina && 'stamina'].filter(Boolean).join(', ') : ''}` : '';
   $('resume').hidden = !(G.state === 'play' && !G.uiOpen && !G.mapOpen && !Input.locked && !Input.fallback && !Input.touch && !G.resting && !G.fading && P && !P.dead);
+  if (!$('resume').hidden) { const rp = $('resume').querySelector('p'), rt = `Click to return to ${G.area.kind === 'land' ? G.area.name : 'Aldhaven'}`; if (rp.textContent !== rt) rp.textContent = rt; } // (a land of its own is not Aldhaven's country)
   const low = P && G.state === 'play' ? clamp(1 - P.hp / P.maxHp * 3, 0, 1) : 0; $('vignette').style.opacity = low * 0.8;
 }
 
