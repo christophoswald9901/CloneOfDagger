@@ -1,6 +1,7 @@
 """Walk a land of its own (src/08_land.js) on foot, as a player would, and check its ways and its refusals: python3 tools/landwalk.py [LAND]
 For Yarnbury: from the start up the hump and over the north bridge into the fort, through the fair and out at the south gate; then try to
-climb the carrier's bank from inside the fort, wade into the carrier where its bank is low, and walk off the edge of the map.
+climb the carrier's bank from inside the fort, walk up the hill from the fair to its top and out by the lane to the east farm, and walk off
+the edge of the map.
 Prints each leg (reached or where it stopped, the highest and lowest ground on it) and exits non-zero on a failure."""
 import asyncio, json, os, sys
 sys.path.insert(0, os.path.dirname(__file__)); from cdp import CDP
@@ -13,6 +14,8 @@ LEGS = {'yarnbury': [
     ['through the fair', None, [37, 50], 'reach', ''],
     ['out at the south gate', None, [49, 150], 'reach', ''],
     ['up the bank from inside the fort', [-15, 60], [-58, 66], 'stop', 'top<27 and x>-50'],
+    ['up the hill from the fair to its top', [60, 20], [163, 22], 'reach', 'top>44'],
+    ['out by the lane to the east farm', [17, -34], [150, -84], 'reach', ''],
     ['off the east edge of the map', [640, 0], [760, 0], 'stop', 'x<700'],
 ]}[LAND]
 GO = r"""(()=>{const g=__game,A=g.G.area,P=g.G.player,[tx,tz]=A.toWorld(TX,TZ);window.__lw=[tx,tz];
