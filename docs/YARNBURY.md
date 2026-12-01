@@ -232,5 +232,18 @@ Two critics per round (authenticity; style and readability) judged 13 views: the
 
 Things the critics raised that belong to the whole game, not to this place: tree sprites don't take the terrain's haze far off, the river's edges are blocky, and small sprites (sheep, bushes) become single-pixel specks at range.
 
+## User feedback (2026-12-01, after version 9) — for next time
+The user's words, then what the code does today. Not started: the user said "This will be for next time".
+
+> "The area you built around it is larger then it needs to be and the earthe peak wall is also longer then it needs to be. The "courtyard" of the market is too large and to empty. The hill on the backside is out of place against the flat landscape. I think you should rebuilt the landscape around it to frame my desired features as natural as possible."
+
+1. **The area is larger than it needs to be.** Today the walkable square is 1.4 km across (`R: 700`), with coarse ground out to 2.6 km (`RS`). It holds Stanhollow, Fernby, Holley, two farms and their furlongs (`YB.villages`, `YB.farms`, `yarnFields`).
+2. **The wall of earth peaks is longer than it needs to be.** Today the carrier (`YB.carrier`, the course measured in seed 0) runs about 1.65 km inside the map. Its bank stands more than 3 m above the land for about 1.04 km, from (125, -232) round the bend to (-229, 561). It is more than 8 m high for about 980 m and more than 15 m for about 300 m, at most 19 m.
+3. **The market's "courtyard" is too large and too empty.** Today the hollow inside the bend runs from the bank (x ≈ -60) to the hill's foot (x ≈ 110) and from the north bridge (z ≈ -95) to the south shoulder (z ≈ 150). That is about 175 × 245 m, some 4 ha. The fair only fills a band along the road from (17, -34) to (40, 80), with the pens (x -46…-10), the fair house (66, 30), the alehouse (24, -84) and about 50 people.
+4. **The hill on the back is out of place against the flat landscape.** Today `yarnHill` rises about 38 m above its foot (summit about 56 m), while the land round it lies at about 13–33 m with only a few metres of relief (`yarnBase`, `yarnRelief`).
+5. **Rebuild the landscape round it to frame the desired features as naturally as possible.** The desired features are the user's: the raised carrier with its jagged, peaked banks; the bare humps with their bridges; the fair in the stream's inward bend, shared by several villages; and a hill closing the inside of the bend. Today the broad land is still the seed-0 fault's setting (`yarnBase`), with the hill and the relief laid on top.
+
+Note for next time: the rule from 2026-11-19 ("don't shrink, make denser", in memory) was about existing places. Here the user asks for a smaller surrounding area and a shorter wall, so Yarnbury is an exception.
+
 ## Not done yet
 - Putting it into the main map. The world would adapt round it: the rivers would meet its river and carrier at its edge, and the roads would join its ways. Ask the user first.
