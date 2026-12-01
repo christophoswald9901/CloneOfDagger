@@ -65,9 +65,31 @@ function landGround(D) {
     const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - m + R) / C)), i1 = Math.min(N - 1, Math.ceil((Math.max(ax, bx) + m + R) / C)), j0 = Math.max(0, Math.floor((Math.min(az, bz) - m + R) / C)), j1 = Math.min(N - 1, Math.ceil((Math.max(az, bz) + m + R) / C));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = at(i, j), s = segDist(X(i), X(j), ax, az, bx, bz), hw = lerp(W.w[p - 1], W.w[p], s.t) / 2; if (s.d - hw < rD[k] - rW[k]) { rD[k] = s.d; rW[k] = hw; rL[k] = lerp(W.wl[p - 1], W.wl[p], s.t); rS[k] = lerp(W.Lc[p - 1], W.Lc[p], s.t); rI[k] = wi; } }
   } });
+  // a raised stream's teeth (W.cones): a row of peaks along each side of it, each set on a point of the ground's grid, so that it rises as a
+  // cone of its own nearly the bank's whole height, notched deep between its neighbours (the look of the bank as the user first found it)
+  const coneH = new Float32Array(N * N).fill(-1e9);
+  waters.forEach(W => { const K = W.cones; if (!W.raised || !K) return; const r = new RNG(K.seed || 3920), r2 = new RNG((K.seed || 3920) + 7), total = W.Lc[W.Lc.length - 1]; // (r lays the row out; r2 gives each cone its lean and its twin, so these can change without moving the row)
+    for (const sd of [-1, 1]) for (let s = r.range(0, K.step[0]); s < total; s += r.range(K.step[0], K.step[1])) {
+      let p = 1; while (p < W.P.length - 1 && W.Lc[p] < s) p++;
+      const t = clamp((s - W.Lc[p - 1]) / ((W.Lc[p] - W.Lc[p - 1]) || 1), 0, 1), [ax, az] = W.P[p - 1], [bx, bz] = W.P[p], l = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / l, nz = (bx - ax) / l;
+      const hw = lerp(W.w[p - 1], W.w[p], t) / 2, wl = lerp(W.wl[p - 1], W.wl[p], t), o = hw + r.range(K.off[0], K.off[1]);
+      const i = Math.round((lerp(ax, bx, t) + nx * sd * o + R) / C), j = Math.round((lerp(az, bz, t) + nz * sd * o + R) / C); if (i < 3 || j < 3 || i > N - 4 || j > N - 4) continue;
+      const land = H[at(i, j)], B = wl - land; if (B < 1.5) continue;
+      const tip = wl + r.range(K.tip[0], K.tip[1]) - (r.chance(K.low || 0) ? B * r.range(0.15, 0.4) : 0) - B * r2.range(0, K.vary || 0), rad = clamp(B * r.range(K.wide[0], K.wide[1]), 4.2, 11), tx = (bx - ax) / l, tz = (bz - az) / l, ln = r2.range(-(K.lean || 0), K.lean || 0);
+      const stamp = (i, j, tip) => { for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) { const kk = at(i + di, j + dj), a = di * tx + dj * tz, re = rad * (a > 0.3 ? 1 + ln : a < -0.3 ? 1 - ln : 1), e = C * Math.hypot(di, dj); if (e > re + C) continue; coneH[kk] = Math.max(coneH[kk], tip - (tip - land) * (e / re) ** (K.pow || 1)); } }; // (a leaning cone: one flank longer than the other)
+      stamp(i, j, tip); if (r2.chance(K.twin || 0)) stamp(i + Math.round(tx * r2.range(1, 1.6)), j + Math.round(tz * r2.range(1, 1.6)), tip - r2.range(0.6, 3.5)); } // (the odd twin, a lower peak beside it)
+  });
   for (let k = 0; k < N * N; k++) {
     if (rD[k] > rW[k] + 70) continue; const hw = rW[k], d = rD[k], wl = rL[k], x = X(k % N), z = X(Math.floor(k / N)), br = onBridge(x, z, 3), ford = best[k] < 6 && !br;
     const cw = Math.max(hw + 1.6, 6.2), W = waters[rI[k]];
+    // the cones, wherever the land lies below the raised stream: between them a floor partway up the bank, so the notches end in a step no one
+    // climbs; under the water the floor is hidden. Near a bridge and at a hatch (W.smooth) the bank closes up into the plain wall below
+    if (W && W.raised && W.cones && !br && H[k] < wl - 0.6) { const K = W.cones; let bd = 1e9; for (const b of bridges) bd = Math.min(bd, Math.hypot(x - b.x, z - b.z));
+      let plain = 1 - smoothstep(W.saddle ? W.saddle[0] : 16, W.saddle ? W.saddle[1] : 30, bd); for (const [sx, sz, r0, r1] of W.smooth || []) plain = Math.max(plain, 1 - smoothstep(r0, r1, Math.hypot(x - sx, z - sz)));
+      const land = H[k], B = wl - land, s = rS[k], fl = land + Math.min(B * 0.6, Math.max(B * lerp(K.floor[0], K.floor[1], 0.5 + 0.5 * fbm(s / 13 + 2.3, 0.4, 2, 3921)), K.step0 ?? 5)); // (a step of some 5 m at least: steeper than anyone climbs)
+      let hc = Math.max(land, coneH[k]); if (d < hw + K.band) hc = Math.max(hc, fl); if (d < hw + 0.3) hc = Math.min(hc, wl - 0.85);
+      const lip = wl + (W.lip ?? 0.9), c1 = hw + 4.2 + 1.8 * (0.5 + 0.5 * fbm(s / 9 + 3.1, 0.7, 2, 3913)) + 1.0 * (0.5 + 0.5 * fbm(s / 7 + 8.3, 1.9, 1, 3914)), hp = d < hw + 0.3 ? wl - 0.85 : d < c1 ? lip : lerp(lip, land, smoothstep(c1, c1 + 6, d));
+      H[k] = Math.max(land, lerp(hc, hp, plain)); continue; }
     // a stream held up on a bank of its own (W.raised, wherever the land lies below it): the channel filled; a lip all along, above the water, so
     // none of it shows from below; beyond the lip a crest narrower than the ground's grid, so it rises in peaks wherever a point of the grid
     // falls in it (the bank's own jagged, peaked look), their height wandering; and from it the steep faces down to the land
@@ -134,7 +156,7 @@ function buildLand(id) {
     const gb = new GB(), near = new GB(); L.gb = gb; L.near = near; L.fl = fl; L.mats = mats; L.cols = cols;
     // the waters' surfaces: one ribbon along each, level across, falling downstream
     for (const W of L.waters) if (!W.hidden) { const P = resampleLine(W.P, 2.5), wl = P.map(([x, z]) => { let bd = 1e9, h = W.wl[0]; for (let p = 1; p < W.P.length; p++) { const s = segDist(x, z, ...W.P[p - 1], ...W.P[p]); if (s.d < bd) { bd = s.d; h = lerp(W.wl[p - 1], W.wl[p], s.t); } } return h; }), wd = P.map(([x, z]) => { let bd = 1e9, w = W.w[0]; for (let p = 1; p < W.P.length; p++) { const s = segDist(x, z, ...W.P[p - 1], ...W.P[p]); if (s.d < bd) { bd = s.d; w = lerp(W.w[p - 1], W.w[p], s.t); } } return w; });
-      landRibbon(gb, 'wStream', P, wd.map(w => w + 0.8), wl.map(h => h + 0.02)); }
+      landRibbon(gb, 'wStream', P, wd.map(w => w + 0.8), wl.map(h => h + 0.02)); if (W.raised) landRibbonEdges(gb, 'wStream', P, wd.map(w => w + 0.8), wl.map(h => h + 0.02), 0.75); }
     // the ways: a lane's bare earth with ragged edges, a cart track's ruts; broken at their bridges
     for (const Wy of L.ways) { const runs = []; let cur = [];
       for (const p of Wy.P) { if (L.onBridge(p[0], p[1], -0.6)) { if (cur.length > 1) runs.push(cur); cur = []; continue; } cur.push(p); } if (cur.length > 1) runs.push(cur);
@@ -176,12 +198,17 @@ function landMeshes(L, mats, root) {
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const k = at(i, j), x = L.X(i), z = L.X(j), h = H[k], gx = (hb(i + 1, j) - hb(i - 1, j)) / (2 * C), gz = (hb(i, j + 1) - hb(i, j - 1)) / (2 * C), sl = Math.hypot(gx, gz);
     const n = v3norm([-gx * 2.4, 1, -gz * 2.4]), sh = terrainShade(n);
-    let avg = 0; for (const [di, dj] of CAV8) avg += hb(i + di, j + dj); avg /= 8;
+    let avg = 0, avg3 = 0; for (const [di, dj] of CAV8) { avg += hb(i + di, j + dj); avg3 += hb(i + 3 * di, j + 3 * dj); } avg /= 8; avg3 /= 8;
+    const cr = clamp((h - avg3) * 0.16, -1, 1); // (the swells' crowns drier and lighter, the hollows between them greener and darker: the small lie of the land shows)
     const lush = rD[k] < 90 ? 1 - smoothstep(rW[k] + 2, rW[k] + 12, rD[k]) : 0, cav = clamp(1 + (h - avg) * 0.045, 0.72, 1.1), wet = clamp((avg - h) * 0.12 + lush * 0.9, -1, 1);
     const t = D.tint(x, z, h, n, { lush, sl });
-    col[k * 3] = sh[0] * t[0] * cav * (1 - 0.05 * wet); col[k * 3 + 1] = sh[1] * t[1] * cav * (1 + 0.04 * wet); col[k * 3 + 2] = sh[2] * t[2] * cav * (1 - 0.06 * Math.max(0, -wet));
-    const bw = 2.5 + 0.55 * L.emb[k]; qE[k] = (1 - smoothstep(bw, bw + 4.5, best[k])) * smoothstep(0.22, 0.5, sl); if (D.bare) qE[k] = Math.max(qE[k], D.bare(x, z, h, sl));
+    col[k * 3] = sh[0] * t[0] * cav * (1 - 0.05 * wet) * (1 + 0.05 * cr); col[k * 3 + 1] = sh[1] * t[1] * cav * (1 + 0.04 * wet) * (1 + 0.03 * cr); col[k * 3 + 2] = sh[2] * t[2] * cav * (1 - 0.06 * Math.max(0, -wet)) * (1 + 0.01 * cr);
+    const bw = 2.5 + 0.55 * L.emb[k] + (L.emb[k] > 1.5 ? 2.2 * fbm(x / 11, z / 11, 2, 376) : 0); qE[k] = (1 - smoothstep(bw, bw + 4.5, best[k])) * smoothstep(0.22, 0.5, sl); // (a high bank's bare earth with a ragged edge,
+    if (qE[k] > 0 && L.emb[k] > 1.5) qE[k] *= (0.4 + 0.6 * smoothstep(-0.3, 0.3, fbm(x / 6.5, z / 6.5, 2, 377))) * lerp(0.35, 1, smoothstep(2, 6, L.emb[k])); // patchy, grass coming through it and creeping up its foot)
+    if (L.emb[k] > 1.5) { const o = smoothstep(1.5, 6, L.emb[k]); col[k * 3] *= 1 - 0.05 * o; col[k * 3 + 1] *= 1 + 0.03 * o; col[k * 3 + 2] *= 1 - 0.1 * o; } // (its earth olive-brown, as the turf's roots stain it)
+    if (D.bare) qE[k] = Math.max(qE[k], D.bare(x, z, h, sl));
     const mw = 1.1 + 3.6 * smoothstep(-0.35, 0.45, fbm(x / 24, z / 24, 2, 372)); qW[k] = rD[k] < 90 ? 1 - smoothstep(rW[k] + 0.2, rW[k] + mw, rD[k]) : 0;
+    if (qW[k] > 0 && L.rI[k] >= 0 && L.waters[L.rI[k]].raised && h < L.rL[k] - 1.2) qW[k] = 0; // (no mud down the dry faces of a raised stream's bank)
   }
   const T = 50, tiles = Math.ceil((N - 1) / T);
   for (let tj = 0; tj < tiles; tj++) for (let ti = 0; ti < tiles; ti++) {
@@ -226,6 +253,15 @@ function landRibbon(gb, key, P, W, Y) {
     if (q) run += Math.hypot(P[q][0] - P[q - 1][0], P[q][1] - P[q - 1][1]);
     const base = g.p.length / 3; g.p.push(P[q][0] + nx * hw, Y[q], P[q][1] + nz * hw, P[q][0] - nx * hw, Y[q], P[q][1] - nz * hw); g.u.push(0, run / 6, hw / 3, run / 6); g.c.push(1, 1, 1, 1, 1, 1);
     if (q) g.i.push(base - 2, base, base - 1, base - 1, base, base + 1); }
+  gb.xf = saved;
+}
+// the two edges of such a ribbon, hanging a little below it (a raised stream's water, seen edge-on, stays an unbroken line)
+function landRibbonEdges(gb, key, P, W, Y, dep) {
+  const g = gb.grp(key), saved = gb.xf; gb.xf = null; let run = 0;
+  for (let q = 0; q < P.length; q++) { const a = P[Math.max(0, q - 1)], b = P[Math.min(P.length - 1, q + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l, hw = W[q] / 2;
+    if (q) run += Math.hypot(P[q][0] - P[q - 1][0], P[q][1] - P[q - 1][1]);
+    const base = g.p.length / 3; for (const sd of [1, -1]) { const x = P[q][0] + nx * hw * sd, z = P[q][1] + nz * hw * sd; g.p.push(x, Y[q], z, x, Y[q] - dep, z); g.u.push(0, run / 6, 0.15, run / 6); g.c.push(1, 1, 1, 1, 1, 1); }
+    if (q) for (const o of [0, 2]) { const A = base - 4 + o, Bv = base + o; g.i.push(A, Bv, A + 1, A + 1, Bv, Bv + 1, A, A + 1, Bv, A + 1, Bv + 1, Bv); } } // (both windings: seen from either side)
   gb.xf = saved;
 }
 // a line moved sideways by o metres
