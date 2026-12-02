@@ -1,22 +1,23 @@
 """Walk a land of its own (src/08_land.js) on foot, as a player would, and check its ways and its refusals: python3 tools/landwalk.py [LAND]
-For Yarnbury: from the start up the hump and over the north bridge into the fort, through the fair and out at the south gate; then try to
-climb the carrier's bank from inside the fort, walk up the hill from the fair to its top and out by the lane to the east farm, and walk off
-the edge of the map.
+For Yarnbury: from the start up the north hump and over its bridge, down the coombe's side into the fair, through it and out over the south
+hump; then try to climb the carrier's bank from inside the fair, walk up Holley's lane onto the downs, and walk off the edge of the map.
 Prints each leg (reached or where it stopped, the highest and lowest ground on it) and exits non-zero on a failure."""
 import asyncio, json, os, sys
 sys.path.insert(0, os.path.dirname(__file__)); from cdp import CDP
 LAND = sys.argv[1] if len(sys.argv) > 1 else 'yarnbury'
 # legs: [name, start (None: go on from where you are), target, what must happen ('reach' or 'stop'), extra check]
 LEGS = {'yarnbury': [
-    ['up the hump to the bridge', [-66, -170], [-15, -102], 'reach', 'top>34'],
-    ['over the bridge', None, [-6, -84], 'reach', 'top>34'],
-    ['down into the fort', None, [17, -34], 'reach', ''],
-    ['through the fair', None, [37, 50], 'reach', ''],
-    ['out at the south gate', None, [49, 150], 'reach', ''],
-    ['up the bank from inside the fort', [-15, 60], [-58, 66], 'stop', 'top<27 and x>-50'],
-    ['up the hill from the fair to its top', [60, 20], [163, 22], 'reach', 'top>44'],
-    ['out by the lane to the east farm', [17, -34], [150, -84], 'reach', ''],
-    ['off the east edge of the map', [640, 0], [760, 0], 'stop', 'x<700'],
+    ['up the north hump', [-56, -129], [14.7, -105.5], 'reach', 'top>24'],
+    ['over the north bridge', None, [40.2, -79.6], 'reach', 'top>33'],
+    ['down the coombe side into the fair', None, [42, -18], 'reach', ''],
+    ['to the crossing of the ways', None, [28, -4], 'reach', ''],
+    ['down Fernby\'s lane through the fair', None, [30, 40], 'reach', ''],
+    ['up to the south bridge', None, [44.4, 76.9], 'reach', ''],
+    ['over the south bridge', None, [17.3, 101.2], 'reach', 'top>33'],
+    ['down the hillside towards Fernby', None, [8, 116], 'reach', ''],
+    ['up the bank from inside the fair', [16, 45], [-40, 45], 'stop', 'top<26 and x>-8'],
+    ['up the lane to Holley onto the downs', [60, -14], [190, -100], 'reach', 'top>50'],
+    ['off the east edge of the map', [400, 0], [520, 0], 'stop', 'x<440'],
 ]}[LAND]
 GO = r"""(()=>{const g=__game,A=g.G.area,P=g.G.player,[tx,tz]=A.toWorld(TX,TZ);window.__lw=[tx,tz];
   if(SX!==null){const [sx,sz]=A.toWorld(SX,SZ);g.settings.dbgFly=false;g.setFlying(false);P.pos.set(sx,A.heightAt(sx,sz)+0.3,sz);P.vy=0;}return 1;})()"""

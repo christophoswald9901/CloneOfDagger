@@ -47,61 +47,41 @@ The area's other parts:
 `tools/landshot.py LAND OUTDIR [views]` starts a new game in a land, reports its build time and counts, takes pictures from given views (local metres; yaw 0 = north) and writes labelled contact sheets. `tools/landwalk.py [LAND]` walks it on foot and checks its ways and its refusals. For Yarnbury the walk goes up the hump, over the north bridge, through the fair and out at the south gate. It then tries to climb the bank from inside the fort, walks up the hill from the fair to its top and out by the lane to the east farm, and tries to walk off the map's edge. It exits non-zero on a failure.
 
 ## Yarnbury's map (`src/08_land_yarnbury.js`)
-Local metres about the middle of the fort: +x east, +z south. The map is meant for world (-17430, -660), where the fault was found. The walkable square is 1.4 km across.
+Rebuilt on 2026-12-02 after the user's second feedback (below). Local metres about the fair: +x east, +z south. The map is meant for world (-17430, -660), where the fault was found. The walkable square is 900 m across (`R: 450`), with coarse ground out to 1.8 km.
 
-- **The land** (`yarnBase`):
-  - The valley floor in the west falls with the river towards the sea, about 850 m south.
-  - A long gentle rise runs east to the foot of the downs.
-  - A steep hanger with beech and oak climbs to the downs at about 33 m.
-  - A swell lies in the south, over which the carrier comes down.
-  - The small lie of the land (`yarnRelief`, since 2026-12-01): swells of a few metres drawn out along the contours, hummocks on them, and dry valleys with spurs between them running down the fall of the land to the river. Two sets of valleys, of different spacing, length and depth, wander and swing up to about 25° either way.
-    - There is none on the meads, which want an even fall.
-    - There is little on the fair's floor and on the flood plain, and none where the land runs down to the sea.
-    - It is also kept off the bank's feet (none within 45 m, full only beyond 135 m, measured with `yarnCarrierD`) and off the start, so the bank stands clear out of level ground in the first view.
-- **The hill** (`YB.hill`, `yarnHill`, since 2026-12-01): a whaleback down on the edge of the downs, where the fort's east rampart ran. It closes the inside of the bend, so the fair lies in a hollow between the jagged bank and the hill.
-  - Its summit is about 38 m above its foot (about 56 m), a little south of its middle.
-  - A steep scarp faces the fair, cut by two dry coombes, and a long back falls to the downs.
-  - Its shoulders run north and south towards the bank. The lane to the east farm crosses the northern one, and the fair's road comes in over a low saddle in the southern one.
-  - Its turf is short and pale, paler still on the upper part of the ridge. A clump of beech stands on the top, and a cream chalk path slants up the scarp to it. Gorse and thorn grow in drifts on the face, and a flock grazes there.
-  - The fair's floor is dished about 1.8 m. `YB.hillOn` turns the hill off.
-- **The carrier** (the stream):
-  - It comes off the downs from the east, level on the plateau at about 32 m.
-  - It is held up on its bank round the bend, at 31.7 → 31.2 m over land falling to 13.4 m.
-  - Its bank stands in separate, steep cones on both faces, as first found (`cones`, since 2026-12-01). Each bridge has a smooth saddle, and the hatch has a short plain stretch on the meads' face (`smooth`). `YB.conesOn = false` brings back the plain wall with small teeth.
-  - Thorn, bush and the odd willow stand on level ground at its foot and in a few notches, with fuller clumps by the start's lane.
-  - It comes down the swell and falls steeply into the river at the end.
-  - Its course is the one measured in seed 0.
-- **The river:** 13–15 m wide, about 300 m west of the bend, falling from 12.4 m in the north to the sea.
+- **The land** (`yarnBroad`, plus `yarnRelief`):
+  - A valley runs north and south. The river (`YB.river`) bends gently across its nearly level floor about 265 m west of the fair, falling from 12 m in the north to 8 m in the south. The sea lies far south, beyond the map.
+  - West of the river the land rises gently to Stanhollow.
+  - East of the river, the valley floor rises a little to the foot of the downs' scarp (`YB.scarpFoot`). The scarp climbs about 45 m in some 125 m to the downs at about 58 m, rounded at its brow.
+  - Four smaller side coombes (`YB.sideCoombes`) cut into the scarp north and south of the fair's coombe, so its line isn't straight.
+  - A coombe (`YB.coombe`) is cut back into the scarp. Its floor rises from about 14 m at the mouth to 21 m below its head, its sides and head are steep turf, and the head climbs to the downs. The fair lies in it.
+  - Small relief (swells along the contours, hummocks, dry valleys down the scarp) is kept off the meads, the bank's feet and the start, and is slight on the fair's floor and the flood plain.
+- **The carrier** (`YB.carrier`):
+  - It comes off the downs far to the north and runs along the scarp at its own level, 30.8 m falling to 29.2 m across the map. It is a leat about 3 m wide, laid by solving for the line where the land lies just under the water (`YB.contourX`), and it winds round the side coombes.
+  - The leat's bed is level just under the water, and it has a low grassed bank on its downhill side (`src/08_land.js`).
+  - Across the coombe's mouth it leaves the hillside and is carried on its bank in an arc bowed out westward (`YB.dX`, a D, joining the hillside smoothly 125 m north and south of the coombe's middle; its middle stands at x = -36).
+  - The bank stands more than 3 m above the land for about 306 m and more than 8 m for about 260 m, at most 16.7 m. Before the rebuild it was about 1 km.
+  - Its turf is short and yellower than the valley's, with a pale foot of bare earth round each cone. Only low thorn and bush grow by it.
+  - The bank is in separate cones on both faces (`cones`). Each bridge has a smooth saddle, and the hatch has a short plain stretch on the meads' face (`smooth`).
 - **Ways:**
-  - The fair's road (a cart track) runs from Fernby north through the fort's south gate, over the north bridge and on to Stanhollow's bridge over the river.
-  - Lanes lead to Holley and the two farms (out over the hill's north shoulder, and over the south-west bridge).
-  - A green lane goes up onto the downs.
-  - A track runs to Kelfield's bridge.
-- **The fort:**
-  - Its own bank (about 4.6 m, worn, with sheep scars on the outer face), its ditch (about 2.9 m) and a low counterscarp ran round the east from bank to bank.
-  - The ends ran in at the gates.
-  - The carrier's bank closes the west.
-  - Since 2026-12-01 the hill takes the rampart's place, for now (the user's choice). `YB.rampartOn = true` brings the rampart, its ditch, its tint and the thorns on its crest back.
-- **The meads:**
-  - A hatch and a timber chute on trestles run from the carrier's crest at the bend down to a stone pool.
-  - A feeder runs along the bank's foot.
-  - 14 beds, each 12 m wide and about 190 m long, have a carrier on each crown and a drain in each furrow, with a main drain to the river.
-  - The furrows are tinted darker. Each drain has a faint band of fresher grass under it, in the plain turf's material (one with a depth offset drew over the water at range).
-  - Hatches stand at the bed heads, pollard willows along the main drain, and the drowner's cottage by the pool.
-- **The fair:**
-  - Booths with striped awnings stand along the road between the gates, with carts drawn up.
-  - Trodden paths run between the pens, the booths and the fair house, and there are about 50 people.
-  - Hurdle pens hold sheep between the road and the bank, with a long trough fed by a spout through the bank.
-  - The fair house is an upper room on posts with a stair, where the steward keeps the book and the fair's court sits.
-  - The alehouse stands by the north gate, and the fair's pole with its flag stands at the crossing of the ways.
-- **Villages:**
-  - Stanhollow has 12 houses and a church with a tower, across the river.
-  - Fernby and Holley are hamlets.
-  - The hedges are about 1–1.9 m high, with ragged tops and bushes set into them.
-  - There are two farms with barns and hay.
-  - Their open fields lie in furlongs of strips, each lying its own way with grass headlands.
-  - The downs are sheep-walk, and the valley floor is meadow.
-- **People:** the steward of the fair, a shepherd, a pedlar, the alewife, the drowner, a carter, and people of Fernby and Stanhollow. They are about by day and talk of the fair, the meads and the bank.
+  - Stanhollow's road (a cart track) comes from the village over its bridge on the river, crosses the valley floor and climbs the north hump, where the arc leaves the hillside. From the bridge it comes down the coombe's north side into the fair.
+  - Fernby's lane leaves the fair south over the smaller south hump and goes down the hillside to Fernby in the valley.
+  - Holley's lane climbs the coombe onto the downs, through a gap in the hanger.
+  - Lanes lead to the two farms, one in the valley north of the road and one on the downs.
+  - A bridge over a raised stream stands 4.2 m above its water only where the land below lies more than 3 m under it; elsewhere it is a plain bridge (`src/08_land.js`).
+- **The meads:** below the arc on the valley floor, fed by a hatch and a stone-kerbed spillway with froth down the bank's face from its middle to a stone pool, and a feeder along the bank's foot. There are eight beds, 12 m wide and about 150 m long, with a main drain to the river, haycocks, footbridges, pollard willows and the drowner's cottage.
+- **The fair** (`YB.rows`, `YB.pens`, `YB.fairhouse`, `YB.alehouse`):
+  - The fair's ground runs about 120 m from the bank's inner foot to the foot of the coombe's head (`yarnCourt`), against about 175 × 245 m before.
+  - It is a sheep fair: blocks of woven-hazel hurdle pens fill the ground between the lanes and the bank's foot, and a second ground of them lies below the road from the north hump. The blocks are of 2–3 by 3–4 pens, of varied sizes, set at slants. A quarter of the pens are empty, and the rest hold one or two sheep or are packed.
+  - There is a hurdle sale ring with a crowd round it, and a trough at the bank's foot fed by a spout.
+  - Booths, trestles and tents stand in rows along the three ways where they meet (the road down from the north hump, Holley's lane and Fernby's lane), with the fair's pole at the crossing.
+  - The fair house stands on the east side, with the cookfire by it. The alehouse is by the road where it comes down from the north hump.
+  - Carts stand in a row along Fernby's lane, and a drove of ewes with its drover comes in along it. There are trodden paths and about 120 people.
+  - A clump of beech stands on the coombe's south rim, with a chalk path slanting up to it.
+- **The downs:** sheep-walk, with a round barrow, a dew pond and a shepherd with his flock by the coombe's rim, and two more barrows further off.
+- **Villages:** Stanhollow (10 houses, timber-framed or stone and mostly thatched, and a church with a tower) is across the river; Fernby is in the valley to the south and Holley on the downs to the north-east. There are two farms with barns and hay. Their open fields lie in furlongs of strips, kept off the scarp and the river's meadow, and the downs are sheep-walk.
+- **People:** the steward of the fair, a shepherd, a pedlar, the alewife, the drowner, a carter, and people of Fernby, Stanhollow and Holley. They are about by day and talk of the fair, the meads and the bank.
+- **The old map** (version 9 of the artifact, main `84a18ec`): the generated country's broad land with a hill laid on it in place of the fort's east rampart, and a carrier raised for about 1 km. It is in git history.
 
 ## Rounds
 Two critics per round (one on authenticity, one on style and readability) judge 12 views (`tools/landshot.py yarnbury OUT "views"`): the approach, the bridge, the fair, the pens, the fair house, the meads, the rampart, Stanhollow, the downs, and three from the air. Seeds don't apply: the map is fixed, so its views take the place of generations.
@@ -244,6 +224,41 @@ The user's words, then what the code does today. Not started: the user said "Thi
 5. **Rebuild the landscape round it to frame the desired features as naturally as possible.** The desired features are the user's: the raised carrier with its jagged, peaked banks; the bare humps with their bridges; the fair in the stream's inward bend, shared by several villages; and a hill closing the inside of the bend. Today the broad land is still the seed-0 fault's setting (`yarnBase`), with the hill and the relief laid on top.
 
 Note for next time: the rule from 2026-11-19 ("don't shrink, make denser", in memory) was about existing places. Here the user asks for a smaller surrounding area and a shorter wall, so Yarnbury is an exception.
+
+### Built after the second feedback (2026-12-02, on the user's go)
+- **The setting:** the map is rebuilt round a valley and the downs' scarp, with the fair in a coombe cut into the scarp (see "Yarnbury's map" above).
+- **The bank:** it is now about 300 m of jagged arc across the coombe's mouth, against about 1 km before. The carrier runs on as a leat along the hillside.
+- **The size:** the map is 900 m across, against 1.4 km before.
+- **The fair:** its ground is about 120 m across, against about 175 × 245 m before, and it is full: pens, booths along the lanes, a sale ring and about 120 people.
+- **Checks:** `tools/landwalk.py` has new legs for this layout and passes every one (up and over both humps, down the coombe's side, through the fair, the bank's refusal, Holley's lane onto the downs, the map's edge). `tools/check.py` boots clean (the known "render failed once" warning showed once in four runs). `tools/touch.py` runs; the touch controls weren't changed.
+
+### Rounds after the rebuild
+Two new critics (authenticity; style and readability) judged 14 views: the start, the approach, the arc from the meads and from the fair, coming down into the fair, the coombe's head, the fair, the downs from the coombe's rim, Stanhollow, low over the meads, three from the air, and the fair from 45 m.
+
+| Round | Authenticity | Style |
+|---|---|---|
+| 1 | 6 | 6.5 |
+| 2 | 7 | 7 |
+| 3 | 7.5 | 7.5 |
+| 4 | 8 | 8 |
+
+- **Round 1:** the coombe framing and the arc were kept. The fair was still a scatter of booths on a lawn, the tents stood end to end like one pale slab, and the scarp was soft.
+- **Round 2:** the fair became a sheep fair (pens and booth rows), and the scarp got steeper. The leat still broke up from the air, and the downs view showed nothing.
+- **Round 3:** side coombes and a level leat bed went in, along with hurdle panels, varied pen blocks and a downs view from the rim. The new spillway read as a dry stone pillar, because its stone material was drawn over the water.
+- **Round 4:** the spillway became kerbs with water between them, the leat got narrower and the pen blocks smaller. Both critics reached 8.
+- **After round 4:**
+  - The empty north of the coombe floor got a second ground of pens and a sale ring with a crowd, and the spout's long rod was removed.
+  - The authenticity critic checked it again: mostly fixed, and the score holds at 8. That ground was then packed a little more (fewer empty pens, more people) without another check.
+
+**Left, as the critics ranked them (for later):**
+1. From the approach road (about 300 m off) the cones still read as a dark row of firs in the haze. A stronger, paler foot or less haze on the bank would help.
+2. The water meadows are blue lines on almost flat grass. Real floated beds have ridges of 0.3–0.5 m with the carriers on their crests.
+3. Stanhollow's hedges read as stepped, clipped boxes. One continuous, bumpy mesh with thorn tufts and gaps at the houses would help.
+4. The spillway is one straight ribbon. It could do with a few stone ledges and some spray over the pool.
+5. The river's edges are stair-stepped from the air.
+6. A bush is drawn over a sheep on the downs, and single sheep dot the coombe's slopes.
+7. The north of the coombe floor has room for only one block of pens, so some open grass is left between it and the sale ring.
+8. Shared with the whole game: the sheep sprite reads as black-and-white calves, and the field strips look see-through from the air.
 
 ## Not done yet
 - Putting it into the main map. The world would adapt round it: the rivers would meet its river and carrier at its edge, and the roads would join its ways. Ask the user first.

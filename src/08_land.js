@@ -37,7 +37,7 @@ function landGround(D) {
       if (bridges.some(b => b.wi === wi && Math.abs(b.q - q) * 3 < b.half + 6)) continue; // (one crossing, found again on the next segment)
       const ang = Math.atan2(bx - ax, bz - az), half = w / 2 + 6, mx = (ax + bx) / 2, mz = (az + bz) / 2, ux = Math.sin(ang), uz = Math.cos(ang);
       const h1 = sample(mx - ux * half, mz - uz * half), h2 = sample(mx + ux * half, mz + uz * half);
-      bridges.push({ wi, q, x: mx, z: mz, ang, w, wl, half, deck: W.raised ? wl + (W.deckUp ?? 2.8) : clamp(Math.min(h1, h2), wl + 1.6, wl + 5), stone: !!W.stone }); // (over a stream on its bank the bridge stands well above its lip, so the hump rises out of the bank)
+      bridges.push({ wi, q, x: mx, z: mz, ang, w, wl, half, deck: W.raised && Math.min(h1, h2) < wl - 3 ? wl + (W.deckUp ?? 2.8) : clamp(Math.min(h1, h2), wl + 1.6, wl + 5), stone: !!W.stone }); // (over a stream on its bank the bridge stands well above its lip, so the hump rises out of the bank; where it runs level with the land, a plain bridge)
     }
   });
   for (const [wi, Wy] of ways.entries()) {
@@ -87,13 +87,14 @@ function landGround(D) {
     if (W && W.raised && W.cones && !br && H[k] < wl - 0.6) { const K = W.cones; let bd = 1e9; for (const b of bridges) bd = Math.min(bd, Math.hypot(x - b.x, z - b.z));
       let plain = 1 - smoothstep(W.saddle ? W.saddle[0] : 16, W.saddle ? W.saddle[1] : 30, bd); for (const [sx, sz, r0, r1] of W.smooth || []) plain = Math.max(plain, 1 - smoothstep(r0, r1, Math.hypot(x - sx, z - sz)));
       const land = H[k], B = wl - land, s = rS[k], fl = land + Math.min(B * 0.6, Math.max(B * lerp(K.floor[0], K.floor[1], 0.5 + 0.5 * fbm(s / 13 + 2.3, 0.4, 2, 3921)), K.step0 ?? 5)); // (a step of some 5 m at least: steeper than anyone climbs)
+      plain = Math.max(plain, 1 - smoothstep(2.5, 4.5, B)); // (where it stands low, as along the hillside, a plain grassed bank)
       let hc = Math.max(land, coneH[k]); if (d < hw + K.band) hc = Math.max(hc, fl); if (d < hw + 0.3) hc = Math.min(hc, wl - 0.85);
-      const lip = wl + (W.lip ?? 0.9), c1 = hw + 4.2 + 1.8 * (0.5 + 0.5 * fbm(s / 9 + 3.1, 0.7, 2, 3913)) + 1.0 * (0.5 + 0.5 * fbm(s / 7 + 8.3, 1.9, 1, 3914)), hp = d < hw + 0.3 ? wl - 0.85 : d < c1 ? lip : lerp(lip, land, smoothstep(c1, c1 + 6, d));
+      const lip = wl + lerp(0.3, W.lip ?? 0.9, smoothstep(2.5, 6, B)), c1 = hw + 4.2 + 1.8 * (0.5 + 0.5 * fbm(s / 9 + 3.1, 0.7, 2, 3913)) + 1.0 * (0.5 + 0.5 * fbm(s / 7 + 8.3, 1.9, 1, 3914)), hp = d < hw + 0.3 ? wl - 0.85 : d < c1 ? lip : lerp(lip, land, smoothstep(c1, c1 + 6, d));
       H[k] = Math.max(land, lerp(hc, hp, plain)); continue; }
     // a stream held up on a bank of its own (W.raised, wherever the land lies below it): the channel filled; a lip all along, above the water, so
     // none of it shows from below; beyond the lip a crest narrower than the ground's grid, so it rises in peaks wherever a point of the grid
     // falls in it (the bank's own jagged, peaked look), their height wandering; and from it the steep faces down to the land
-    if (W && W.raised && (br || H[k] >= wl - 0.6)) { if (d < hw + 0.3) H[k] = Math.min(H[k], wl - 0.85); continue; } // (under its bridge, and wherever the land stands as high, a raised stream keeps to its own channel)
+    if (W && W.raised && (br || H[k] >= wl - 0.6)) { if (d < hw + 0.3) H[k] = Math.min(H[k], wl - 0.85); else if (!br && d < hw + 1.1) H[k] = Math.min(H[k], wl - 0.3); continue; } // (a level bed just under the water, so its whole width shows) // (under its bridge, and wherever the land stands as high, a raised stream keeps to its own channel)
     if (W && W.raised && H[k] < wl - 0.6) { let bd = 1e9; for (const b of bridges) bd = Math.min(bd, Math.hypot(x - b.x, z - b.z));
       const lip = wl + (W.lip ?? 0.9), s = rS[k], c0 = hw + 3.4 + 1.8 * (0.5 + 0.5 * fbm(s / 9 + 3.1, 0.7, 2, 3913)), c1 = c0 + 0.8 + 1.0 * (0.5 + 0.5 * fbm(s / 7 + 8.3, 1.9, 1, 3914));
       const on = smoothstep(-0.05, 0.2, fbm(s / 4.2 + 7.7, d * 0.02 + 0.4, 1, 3915)) * smoothstep(W.saddle ? W.saddle[0] : 16, W.saddle ? W.saddle[1] : 30, bd), peak = lip + on * (W.teeth ?? 3) * (0.45 + 0.55 * smoothstep(-0.4, 0.4, fbm(s / 8 + 1.7, 0.31, 2, 3911)));
@@ -208,7 +209,7 @@ function landMeshes(L, mats, root) {
     if (L.emb[k] > 1.5) { const o = smoothstep(1.5, 6, L.emb[k]); col[k * 3] *= 1 - 0.05 * o; col[k * 3 + 1] *= 1 + 0.03 * o; col[k * 3 + 2] *= 1 - 0.1 * o; } // (its earth olive-brown, as the turf's roots stain it)
     if (D.bare) qE[k] = Math.max(qE[k], D.bare(x, z, h, sl));
     const mw = 1.1 + 3.6 * smoothstep(-0.35, 0.45, fbm(x / 24, z / 24, 2, 372)); qW[k] = rD[k] < 90 ? 1 - smoothstep(rW[k] + 0.2, rW[k] + mw, rD[k]) : 0;
-    if (qW[k] > 0 && L.rI[k] >= 0 && L.waters[L.rI[k]].raised && h < L.rL[k] - 1.2) qW[k] = 0; // (no mud down the dry faces of a raised stream's bank)
+    if (qW[k] > 0 && L.rI[k] >= 0 && L.waters[L.rI[k]].raised && (h < L.rL[k] - 1.2 || L.rD[k] > L.rW[k] + 0.8)) qW[k] = 0; // (a carrier's banks are grassed to the water: no mud down them)
   }
   const T = 50, tiles = Math.ceil((N - 1) / T);
   for (let tj = 0; tj < tiles; tj++) for (let ti = 0; ti < tiles; ti++) {
