@@ -260,5 +260,24 @@ Two new critics (authenticity; style and readability) judged 14 views: the start
 7. The north of the coombe floor has room for only one block of pens, so some open grass is left between it and the sale ring.
 8. Shared with the whole game: the sheep sprite reads as black-and-white calves, and the field strips look see-through from the air.
 
+## User feedback (2026-12-02, after version 10)
+The user's words, then what the code does today. Not started.
+
+> "The market itself is much better. The villages around are also good, at least from afar. The topography of the surrounding is still really unnatural looking."
+
+1. **The market is much better, and the villages are good from afar.** Keep the fair (`YB.rows`, `YB.pens`, the sale ring, the booths and people) and the villages (`YB.villages`) as they are.
+2. **The topography round it still looks unnatural.** Today the land is one broad shape (`yarnBroad`) with small relief on top (`yarnRelief`):
+   - The valley floor is nearly level: the river's level plus 0.9 m, a rise of 1.2 m per 100 m eastward and 0.35 m of noise.
+   - West of the river the land rises in two smooth steps, 14 m over 420 m and 12 m more out to 1 km.
+   - The scarp is one ramp with the same profile along its whole length: from its foot, eased in and out over about 125 m, it climbs about 45 m to the downs. Its foot wanders ±22 m along the valley as the sum of two sine waves.
+   - The downs on top are a near-level plateau at 58 m (±3 m of noise, rising 0.8 m per 100 m east of x = 150).
+   - The fair's coombe is a trough with a parabolic cross-section, 80–120 m across, blended into the ramp; the four side coombes are smaller notches cut the same way.
+   - The small relief is swells of about 3 m and 2 m, hummocks of about 1 m and dry valleys 4 m and 2 m deep. It is kept off the meads, the start, the fair and a band 40–120 m wide along the carrier, and is cut to a quarter on the valley floor.
+3. **What the renders show** (`tools/out/topo0`, 16 views on the ground and from the air):
+   - Every shape is a profile drawn along a straight line: the valley, the scarp and the coombes. From the air the scarp is one even wall, the same height from one edge of the map to the other, and the valley a straight flat-bottomed trough to the horizon. Nothing closes the view along it.
+   - The coombes are notches cut into that wall. There are no spurs between them and no branches up onto the downs.
+   - The downs are a table with a sharp brow. Like the land west of the river, they are covered in even, crumpled noise, with no drainage to it.
+   - The beech hanger is one band along the scarp's face at one height, so it reads as a planted row.
+
 ## Not done yet
 - Putting it into the main map. The world would adapt round it: the rivers would meet its river and carrier at its edge, and the roads would join its ways. Ask the user first.
