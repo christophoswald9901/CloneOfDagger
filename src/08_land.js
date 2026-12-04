@@ -209,7 +209,7 @@ function landMeshes(L, mats, root) {
     if (qE[k] > 0 && L.emb[k] > 1.5) qE[k] *= (0.4 + 0.6 * smoothstep(-0.3, 0.3, fbm(x / 6.5, z / 6.5, 2, 377))) * lerp(0.35, 1, smoothstep(2, 6, L.emb[k])); // patchy, grass coming through it and creeping up its foot)
     if (L.emb[k] > 1.5) { const o = smoothstep(1.5, 6, L.emb[k]); col[k * 3] *= 1 - 0.05 * o; col[k * 3 + 1] *= 1 + 0.03 * o; col[k * 3 + 2] *= 1 - 0.1 * o; } // (its earth olive-brown, as the turf's roots stain it)
     if (D.bare) qE[k] = Math.max(qE[k], D.bare(x, z, h, sl));
-    const mw = (L.rI[k] >= 0 ? L.waters[L.rI[k]].mud ?? 1 : 1) * (1.1 + 3.6 * smoothstep(-0.35, 0.45, fbm(x / 24, z / 24, 2, 372))); qW[k] = rD[k] < 90 ? 1 - smoothstep(rW[k] + 0.2, rW[k] + mw, rD[k]) : 0; // (W.mud: how far its mud reaches, as a share)
+    const mf = L.rI[k] >= 0 ? L.waters[L.rI[k]].mud ?? 1 : 1, mw = mf * (1.1 + 3.6 * smoothstep(-0.35, 0.45, fbm(x / 24, z / 24, 2, 372))); qW[k] = rD[k] < 90 && mf > 0 ? 1 - smoothstep(rW[k] + 0.2, rW[k] + mw, rD[k]) : 0; // (W.mud: how far its mud reaches, as a share; 0, none: grassed to the water)
     if (qW[k] > 0 && L.rI[k] >= 0 && L.waters[L.rI[k]].raised && (h < L.rL[k] - 1.2 || L.rD[k] > L.rW[k] + 0.8)) qW[k] = 0; // (a carrier's banks are grassed to the water: no mud down them)
   }
   const T = 50, tiles = Math.ceil((N - 1) / T);

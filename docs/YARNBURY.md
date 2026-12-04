@@ -51,14 +51,14 @@ Rebuilt on 2026-12-02 after the user's second feedback, and its land again on 20
 
 - **The land** (rebuilt on 2026-12-03 after the third feedback, below): `yarnSurf` is the land before its valleys, `YB.net` the valleys, `yarnBroad` the land cut by them, and `yarnRelief` the small relief on top.
   - A valley runs north and south. The river (`YB.river`) bends across its floor about 265 m west of the fair, falling from 12 m in the north to 8 m in the south, and on through an estuary between two headlands some 1.2 km south, beyond the map.
-  - The floor is nearly level. On it lie three of the river's old loops (`YB.oxbows`: crescents about as wide as the river, half a metre to a metre deep, their floors damper, with rushes), one still holding a pool along part of it (`YB.pond`). There are also low gravel swells, and a low fan spreading from each coombe's mouth (`YB.fans`).
+  - The floor is nearly level. On it lie three of the river's old loops (`YB.oxbows`: crescents about as wide as the river, half a metre to a metre deep, their floors damper, with rushes), one still holding water in two pools along it (`YB.ponds`), each swelling to 8–12 m across and narrowing to nothing at its ends, grassed to the water and fringed with rushes. There are also low gravel swells, and a low fan spreading from each coombe's mouth (`YB.fans`).
   - West of the river the land rises about 40 m over 900 m, in spurs between vales that come down to the river.
   - East of it is the downs' scarp. Within 135 m of the fair it is the scarp as it was before (`YB.far`), so the arc's ends are where they were. Beyond that its foot bays in and out by up to 100 m, its width varies between 110 and 190 m, and its profile is the chalk's own: a long gentle foot, steeper above, rounded at the brow. Behind the brow a shoulder, then the downs fall gently east, behind the fair too.
   - **The valleys** (`YB.net`), each a line with a floor that never falls upstream, a half-width, a side steepness, a rounded bottom and a reach beyond which it fades back into the land (so a valley never cuts into higher land far off):
     - sixteen coombes cut into the scarp (`YB.coombes`), round-bottomed, each with a head valley running on up to the crest, and on the bigger ones a side coombe;
     - gullies down the face between them (`YB.gullies`), cut down from the land wherever they lie, so their sides follow the slope;
     - vales rising from the river on the west side (`YB.westVales`);
-    - dry valleys down the downs' dip slope, broad and flat-floored with steeper sides, deepening eastward for a kilometre or more, with branches coming in from up the land;
+    - dry valleys down the downs' dip slope, broad and flat-floored with steeper sides, deepening eastward for a kilometre or more. They start 230–470 m apart and head for a few outlets far east, so they draw together and join, with branches coming in from up the land;
     - the fair's coombe (`YB.coombe`, as before), continued behind its head by a dry valley up to the crest.
   - Where a valley lies under the land, the land is the lowest of them (`YB.carve`, using a 40 m index of their stretches). Where valleys' sides meet high above their floors the spur between them is rounded; where one's floor runs into another's, it isn't. It is worked out the same whichever way the valleys are listed, so the land has no seams.
   - The small relief (swells along the contours, hummocks) is kept off the meads, the bank's feet and the start, and is slight on the fair's floor and the flood plain.
@@ -70,7 +70,10 @@ Rebuilt on 2026-12-02 after the user's second feedback, and its land again on 20
   - The bank stands more than 3 m above the land for about 306 m and more than 8 m for about 260 m, at most 16.7 m. Before the rebuild of 2026-12-02 it was about 1 km.
   - On the bank's faces the turf is short and yellower than the valley's, with a pale foot of bare earth round each cone. Only low thorn and bush grow by it.
   - The bank is in separate cones on both faces (`cones`). Each bridge has a smooth saddle, and the hatch has a short plain stretch on the meads' face (`smooth`).
-- **The brooks** (`YB.brooks`): one rises at a spring in the north coombe, above the weir, and goes on down the coombe and across the floor to the river; the other carries the leat's water down the south coombe and across the floor to the river. Each is 3–5 m wide (so the ground's 4 m grid always holds its bed), half a metre under the land, winding from side to side of its coombe's floor and in bends of uneven length over the valley floor. Reeds, willow and alder grow along it, it is grassed nearly to the water, and the lanes ford it.
+- **The brooks** (`YB.brooks`): one rises at a spring in the north coombe, above the weir, and goes on down the coombe and across the floor to the river; the other carries the leat's water down the south coombe and across the floor to the river.
+  - Down each coombe's steep floor it is a runnel in reeds and wet ground, its water not drawn.
+  - From the coombe's mouth it is open water 3–5 m wide (so the ground's 4 m grid always holds its bed), half a metre under the land, in bends of uneven length over the valley floor: about 1.1 times as long as the straight line, straying up to 12–17 m from it.
+  - Reeds, willow and alder grow along it, it is grassed to the water, and Fernby's lane fords it.
 - **Woods:** beech hangers in long belts along the steep ground of the scarp's face and the coombes' north-facing sides (the sunny sides are open turf), closed in their hearts, broken here and there, with scrub and an outlying tree or two at their edges; copses on the downs; juniper and thorn in clumps of a few on the downs; alder and willow by the river and the brooks.
 - **Ways:**
   - Stanhollow's road (a cart track) comes from the village over its bridge on the river, crosses the valley floor and climbs the north hump, where the arc leaves the hillside. From the bridge it comes down the coombe's north side into the fair.
@@ -87,8 +90,8 @@ Rebuilt on 2026-12-02 after the user's second feedback, and its land again on 20
   - The fair house stands on the east side, with the cookfire by it. The alehouse is by the road where it comes down from the north hump.
   - Carts stand in a row along Fernby's lane, and a drove of ewes with its drover comes in along it. There are trodden paths and about 120 people.
   - A clump of beech stands on the coombe's south rim, with a chalk path slanting up to it.
-- **The downs:** sheep-walk, with a round barrow, a dew pond and a shepherd with his flock by the coombe's rim, and four more barrows further off, two of them in a row along the top. The flocks keep off slopes steeper than about 20°.
-- **Villages:** Stanhollow (10 houses, timber-framed or stone and mostly thatched, and a church with a tower) is across the river; Fernby is in the valley to the south and Holley on the downs to the north-east. There are two farms with barns and hay. Their open fields lie in furlongs of strips, kept off the scarp and the river's meadow, and the downs are sheep-walk.
+- **The downs:** sheep-walk, with a round barrow, a dew pond and a shepherd with his flock by the coombe's rim, and six more barrows further off: two in a row along the top, and two on the brow, on the skyline from the valley. A clump of thorn stands on the top above the fair. The flocks keep off slopes steeper than about 20°.
+- **Villages:** Stanhollow (10 houses, timber-framed or stone and mostly thatched, and a church with a tower) is across the river; Fernby is in the valley to the south and Holley on the downs to the north-east. There are two farms with barns and hay. Their open fields lie in furlongs of strips, kept off the scarp and the river's meadow, and the downs are sheep-walk. The small hedged closes round the villages are never laid across a hillside (more than 12 m of rise inside one), so no hedge rides up the scarp.
 - **People:** the steward of the fair, a shepherd, a pedlar, the alewife, the drowner, a carter, and people of Fernby, Stanhollow and Holley. They are about by day and talk of the fair, the meads and the bank.
 - **The old map** (version 9 of the artifact, main `84a18ec`): the generated country's broad land with a hill laid on it in place of the fort's east rampart, and a carrier raised for about 1 km. It is in git history.
 
@@ -270,7 +273,7 @@ Two new critics (authenticity; style and readability) judged 14 views: the start
 8. Shared with the whole game: the sheep sprite reads as black-and-white calves, and the field strips look see-through from the air.
 
 ## User feedback (2026-12-02, after version 10)
-The user's words, then what the code does today. Not started.
+The user's words, then what the code did then. Built on the user's go (below).
 
 > "The market itself is much better. The villages around are also good, at least from afar. The topography of the surrounding is still really unnatural looking."
 
@@ -287,6 +290,72 @@ The user's words, then what the code does today. Not started.
    - The coombes are notches cut into that wall. There are no spurs between them and no branches up onto the downs.
    - The downs are a table with a sharp brow. Like the land west of the river, they are covered in even, crumpled noise, with no drainage to it.
    - The beech hanger is one band along the scarp's face at one height, so it reads as a planted row.
+
+### Built after the third feedback (2026-12-03, on the user's go)
+The land round the fair is built from its valleys instead of from bands (see "Yarnbury's map" above). The fair, the bank, the meads, the ways and the villages are kept where they were.
+- **The scarp:** within 135 m of the fair it is the scarp as it was, so the arc's ends did not move. Beyond that, its foot bays in and out, its width varies between 110 and 190 m and its profile is the chalk's own.
+- **The valleys** (`YB.net`, cut by `YB.carve`):
+  - sixteen coombes, each with a head valley up to the crest;
+  - gullies down the face;
+  - vales on the west side;
+  - dry valleys down the dip that branch and draw together;
+  - the fair's coombe continued behind its head.
+  The land is the lowest of them. Spurs are rounded where valley sides meet, and the land has no seams.
+- **The leat** is traced along the new scarp at its own level, from a weir on the north coombe's brook to the south coombe. It has a grassed lip, a lighter shelf and thorns along it.
+- **Brooks:** two brooks, each a runnel in reeds down its coombe and open water winding over the floor to the river.
+- **The valley floor:** three old loops of the river, one holding two pools.
+- **Woods:** beech hangers on the steep north-facing ground. The sunny sides are open turf.
+- **The downs:** barrows on the top and on the brow, and a thorn clump. The flocks keep off steep slopes. No village close is laid up a hillside.
+- **Checks:**
+  - every leg of `tools/landwalk.py` passes, and the bridges and the ford on Fernby's lane are where they were;
+  - `tools/check.py` boots clean and `tools/touch.py` runs;
+  - the land has no seams: no cell-boundary jump bigger than the slope itself;
+  - outside the waters and the fair, 0.28 ha is steeper than 35° and 0.03 ha steeper than 40°;
+  - 55 closed hollows remain, the deepest 1.1 m;
+  - the build takes about 2.2 s, up from about 1.6 s.
+
+### Rounds after the third feedback
+Two critics (authenticity of the landforms; style and readability) judged 16 views: the start, the approach, the valley north and south, Fernby, the west side, a side coombe, the coombe's head, the downs from the rim, west and south, low over the scarp, three from the air and an overview.
+
+| Round | Authenticity | Style |
+|---|---|---|
+| 1 | 6.5 | 6 |
+| 2 | 7.5 | 7 |
+| 3 | 8 | 7.5 |
+| 4 | 8.5 | 8 |
+
+- **Round 1:** the first land built from valleys.
+- **Round 2:**
+  - Found: the scarp read as a real chalk escarpment. But the new brooks looked like dug drains, straight in V-shaped trenches, some faces were too steep, and from the valley the leat was a thin dark scribble on the scarp.
+  - Changed after (`6b8ff7f`):
+    - the brooks wind in uneven bends and are grassed;
+    - the scarp is wider with a softer profile;
+    - the old channels are crescent loops;
+    - the hangers stand on the north-facing sides;
+    - the leat has a lighter lip with thorns.
+- **Round 3:**
+  - Found by authenticity (8): the dip valleys looked like corrugated sheet from the air, the brooks still read nearly straight, the old loop's pool read as a curved ditch, a hedge rode up the scarp behind Fernby, and Holley's strips were fewer.
+  - Found by style (7.5): the leat was still a dark line seen from the valley, and the dip valleys were combed furrows.
+  - Changed after:
+    - the dip valleys draw together toward a few outlets;
+    - the brooks are a runnel in reeds down each coombe and wind more on the floor;
+    - the old loop holds two pools;
+    - barrows on the brow and a thorn clump;
+    - a lighter leat shelf with more thorns;
+    - no close laid up a hillside;
+    - Holley has 5 furlongs again (3 in round 3).
+- **Round 4:** both critics reached the stop mark (authenticity 8.5, style 8). From the ground the land reads as a real downland valley throughout. The dip slope is no longer combed, the leat reads as a faint sunlit shelf, and the brooks sweep across the floor.
+
+**Left, as the critics ranked them (for later):**
+1. From the air the runnels below the coombe mouths read as straight dark-brown lines, and the open water starts abruptly in a field. A rush-green band with tufts, and a spring pool where the open water begins, would help.
+2. The barrows don't show in any of the views, and the downs' top is still plain from the ground. They could be 2–2.5 m high and 20–25 m across with a paler cap, with one on the skyline from the valley.
+3. The thorn clump above the fair seems to hang above the brow from Fernby, because the ground under it is lost in the haze.
+4. Tight brook bends near the river (a radius of about 10 m) show as square steps on the 4 m water grid. Bends near the river need a radius of 15–20 m or more.
+5. The first pool in the old loop reads from the air as a long ribbon of even width, and the two pools as two blue dashes. One clearly larger, rounder pool would read as a pond.
+6. Beyond about 1 km (the coarse ground outside the walkable square) the scarp goes back to a straight front with small, even notches.
+7. The kept stretch of scarp by the fair (z 50–170) is the most regular piece of the scarp, and the coombes' rims are sharp creases. Both are acceptable as they are.
+8. Dark and yellow smudges on the scarp face from the air; the coast's cliff is one height along its length (far off, in haze).
+9. Shared with the whole game: tree sprites don't take the haze far off, and the haze is strong over the scarp seen from the west side.
 
 ## Not done yet
 - Putting it into the main map. The world would adapt round it: the rivers would meet its river and carrier at its edge, and the roads would join its ways. Ask the user first.
