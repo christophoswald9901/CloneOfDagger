@@ -47,22 +47,31 @@ The area's other parts:
 `tools/landshot.py LAND OUTDIR [views]` starts a new game in a land, reports its build time and counts, takes pictures from given views (local metres; yaw 0 = north) and writes labelled contact sheets. `tools/landwalk.py [LAND]` walks it on foot and checks its ways and its refusals. For Yarnbury the walk goes up the hump, over the north bridge, through the fair and out at the south gate. It then tries to climb the bank from inside the fort, walks up the hill from the fair to its top and out by the lane to the east farm, and tries to walk off the map's edge. It exits non-zero on a failure.
 
 ## Yarnbury's map (`src/08_land_yarnbury.js`)
-Rebuilt on 2026-12-02 after the user's second feedback (below). Local metres about the fair: +x east, +z south. The map is meant for world (-17430, -660), where the fault was found. The walkable square is 900 m across (`R: 450`), with coarse ground out to 1.8 km.
+Rebuilt on 2026-12-02 after the user's second feedback, and its land again on 2026-12-03 after the third (below). Local metres about the fair: +x east, +z south. The map is meant for world (-17430, -660), where the fault was found. The walkable square is 900 m across (`R: 450`), with coarse ground out to 1.8 km.
 
-- **The land** (`yarnBroad`, plus `yarnRelief`):
-  - A valley runs north and south. The river (`YB.river`) bends gently across its nearly level floor about 265 m west of the fair, falling from 12 m in the north to 8 m in the south. The sea lies far south, beyond the map.
-  - West of the river the land rises gently to Stanhollow.
-  - East of the river, the valley floor rises a little to the foot of the downs' scarp (`YB.scarpFoot`). The scarp climbs about 45 m in some 125 m to the downs at about 58 m, rounded at its brow.
-  - Four smaller side coombes (`YB.sideCoombes`) cut into the scarp north and south of the fair's coombe, so its line isn't straight.
-  - A coombe (`YB.coombe`) is cut back into the scarp. Its floor rises from about 14 m at the mouth to 21 m below its head, its sides and head are steep turf, and the head climbs to the downs. The fair lies in it.
-  - Small relief (swells along the contours, hummocks, dry valleys down the scarp) is kept off the meads, the bank's feet and the start, and is slight on the fair's floor and the flood plain.
+- **The land** (rebuilt on 2026-12-03 after the third feedback, below): `yarnSurf` is the land before its valleys, `YB.net` the valleys, `yarnBroad` the land cut by them, and `yarnRelief` the small relief on top.
+  - A valley runs north and south. The river (`YB.river`) bends across its floor about 265 m west of the fair, falling from 12 m in the north to 8 m in the south, and on through an estuary between two headlands some 1.2 km south, beyond the map.
+  - The floor is nearly level. On it lie the river's old channels, winding in loops, low gravel swells, and a low fan spreading from each coombe's mouth (`YB.fans`).
+  - West of the river the land rises about 40 m over 900 m, in spurs between vales that come down to the river.
+  - East of it is the downs' scarp. Within 135 m of the fair it is the scarp as it was before (`YB.far`), so the arc's ends are where they were. Beyond that its foot bays in and out by up to 100 m, its width varies, and its profile is the chalk's own: a long gentle foot, steep above, rounded at the brow. Behind the brow a shoulder, then the downs fall gently east.
+  - **The valleys** (`YB.net`), each a line with a floor that never falls upstream, a half-width, a side steepness, a rounded bottom and a reach beyond which its side rises steeply:
+    - sixteen coombes cut into the scarp (`YB.coombes`), round-bottomed, each with a head valley running on up to the crest, and on the bigger ones a side coombe;
+    - gullies down the face between them (`YB.gullies`), cut down from the land wherever they lie, so their sides follow the slope;
+    - vales rising from the river on the west side (`YB.westVales`);
+    - dry valleys down the downs' dip slope, deepening eastward for a kilometre or more, with branches coming in from up the land;
+    - the fair's coombe (`YB.coombe`, as before), continued behind its head by a dry valley up to the crest.
+  - Where a valley lies under the land, the land is the lowest of them (`YB.carve`, using a 40 m index of their stretches). Where valleys' sides meet high above their floors the spur between them is rounded; where one's floor runs into another's, it isn't. It is worked out the same whichever way the valleys are listed, so the land has no seams.
+  - The small relief (swells along the contours, hummocks) is kept off the meads, the bank's feet and the start, and is slight on the fair's floor and the flood plain.
 - **The carrier** (`YB.carrier`):
-  - It comes off the downs far to the north and runs along the scarp at its own level, 30.8 m falling to 29.2 m across the map. It is a leat about 3 m wide, laid by solving for the line where the land lies just under the water (`YB.contourX`), and it winds round the side coombes.
-  - The leat's bed is level just under the water, and it has a low grassed bank on its downhill side (`src/08_land.js`).
+  - It takes its water at a little weir from a brook in the coombe about 350 m north of the fair, then runs along the scarp at its own level, 30.9 m falling to 29.5 m. It is a leat about 3 m wide, cut into the slope as a bench (the land on its line half a metre above the water), following the line where the land lies at its level (`YB.trace`). It winds into the coombes and gullies and round the spurs, eased round the bends.
+  - The leat's bed is level just under the water, and on its downhill side it has a narrow grassed bank that rounds off into the slope (`src/08_land.js`).
   - Across the coombe's mouth it leaves the hillside and is carried on its bank in an arc bowed out westward (`YB.dX`, a D, joining the hillside smoothly 125 m north and south of the coombe's middle; its middle stands at x = -36).
-  - The bank stands more than 3 m above the land for about 306 m and more than 8 m for about 260 m, at most 16.7 m. Before the rebuild it was about 1 km.
-  - Its turf is short and yellower than the valley's, with a pale foot of bare earth round each cone. Only low thorn and bush grow by it.
+  - About 270 m south of the fair its tail falls into the coombe there.
+  - The bank stands more than 3 m above the land for about 306 m and more than 8 m for about 260 m, at most 16.7 m. Before the rebuild of 2026-12-02 it was about 1 km.
+  - On the bank's faces the turf is short and yellower than the valley's, with a pale foot of bare earth round each cone. Only low thorn and bush grow by it.
   - The bank is in separate cones on both faces (`cones`). Each bridge has a smooth saddle, and the hatch has a short plain stretch on the meads' face (`smooth`).
+- **The brooks** (`YB.brooks`): one rises at a spring in the north coombe, above the weir, and goes on down the coombe and across the floor to the river; the other carries the leat's water down the south coombe and across the floor to the river. Each is about 2 m wide, half a metre under the land, with reeds, willow and alder along it, and the lanes ford it.
+- **Woods:** beech hangers in long belts along the steep ground, broken here and there, with scrub and an outlying tree or two at their edges; copses on the downs; juniper and thorn in clumps of a few on the downs; alder and willow by the river and the brooks.
 - **Ways:**
   - Stanhollow's road (a cart track) comes from the village over its bridge on the river, crosses the valley floor and climbs the north hump, where the arc leaves the hillside. From the bridge it comes down the coombe's north side into the fair.
   - Fernby's lane leaves the fair south over the smaller south hump and goes down the hillside to Fernby in the valley.
