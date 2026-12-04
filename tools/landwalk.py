@@ -1,6 +1,6 @@
 """Walk a land of its own (src/08_land.js) on foot, as a player would, and check its ways and its refusals: python3 tools/landwalk.py [LAND]
 For Yarnbury: from the start up the north hump and over its bridge, down the coombe's side into the fair, through it and out over the south
-hump; then try to climb the carrier's bank from inside the fair, walk up Holley's lane onto the downs, and walk off the edge of the map.
+hump and on down the lane to Fernby; then try to climb the carrier's bank from inside the fair, walk up Holley's lane onto the downs, and walk off the edge of the map.
 Prints each leg (reached or where it stopped, the highest and lowest ground on it) and exits non-zero on a failure."""
 import asyncio, json, os, sys
 sys.path.insert(0, os.path.dirname(__file__)); from cdp import CDP
@@ -15,6 +15,9 @@ LEGS = {'yarnbury': [
     ['up to the south bridge', None, [44.4, 76.9], 'reach', ''],
     ['over the south bridge', None, [17.3, 101.2], 'reach', 'top>33'],
     ['down the hillside towards Fernby', None, [8, 116], 'reach', ''],
+    ['on down Fernby\'s lane to the valley floor', None, [-28, 186], 'reach', ''],
+    ['along the hills\' foot to the brook', None, [-118, 238], 'reach', ''],
+    ['over the ford and on to Fernby', None, [-166, 345], 'reach', ''],
     ['up the bank from inside the fair', [16, 45], [-40, 45], 'stop', 'top<26 and x>-8'],
     ['up the lane to Holley onto the downs', [60, -14], [190, -100], 'reach', 'top>50'],
     ['off the east edge of the map', [400, 0], [520, 0], 'stop', 'x<440'],

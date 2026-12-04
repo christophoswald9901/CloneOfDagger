@@ -10243,16 +10243,26 @@ function smoothLine(P, step = 4) {
 }
 
 // the whole land as an area of its own
+// a land's haze (src/03_wild.js FAR_FOG) is even in colour (lifting the sunlit faces of a far range towards white drew them as streaks), and thins
+// with height from just above the valleys, so a range kilometres off keeps its shape and stands on the skyline as Aldhaven's mountains do
+const LAND_FOG_C = 'clamp(0.84 + 0.22 * dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11)), 0.86, 1.0)', LAND_FOG = FAR_FOG.replace('clamp(0.72 + 0.5 * dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11)), 0.8, 1.12)', LAND_FOG_C).replace('smoothstep(140.0, 460.0, vWy)', 'smoothstep(60.0, 420.0, vWy)').replace('mix(1.0, 0.6, hiK)', 'mix(1.0, 0.5, hiK)');
 function buildLand(id) {
   const D = LANDS[id], t0 = performance.now(), [OX, OZ] = D.origin;
-  const area = newArea('land'); area.landId = id; area.name = D.name; area.floorY = 0; area.music = D.music || 'wild'; area.open = 1.55; area.bbs = []; area.waterMat = true;
+  const area = newArea('land'); area.landId = id; area.name = D.name; area.floorY = 0; area.music = D.music || 'wild'; area.open = D.open ?? 1.55; area.bbs = []; area.waterMat = true;
   const mats = worldMats(area, CITY_MATS);
   // the sea keeps some colour to the horizon, as it does from the city (src/04_city.js)
   mats.wSea.onBeforeCompile = mats.water.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', '#ifdef USE_FOG\n gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * vec3(0.9, 0.9, 1.0), smoothstep(60.0, 800.0, vFogDepth) * 0.55);\n float fogFactor = smoothstep(fogNear, fogFar, vFogDepth * 0.55);\n gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * vec3(0.84, 0.9, 0.96), fogFactor);\n#endif'); };
+  // everything else takes the open country's far haze (src/03_wild.js FAR_FOG, as its trees already do): it keeps a little of the light and
+  // shade of what it covers, and ground high above the valleys keeps its shape through it, so a range far off stands on the skyline
+  for (const [k, m] of Object.entries(mats)) { if (k === 'water' || k === 'wSea' || !m.fog) continue;
+    m.onBeforeCompile = sh => { sh.vertexShader = 'varying float vWy;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWy = (modelMatrix * vec4(transformed, 1.0)).y;');
+      sh.fragmentShader = '#define FAR_HIGH\nvarying float vWy;\n' + sh.fragmentShader.replace('#include <fog_fragment>', LAND_FOG); };
+    m.customProgramCacheKey = () => 'landFar'; }
   const winA = new THREE.MeshBasicMaterial({ map: TEX.winDay, vertexColors: true }), winB = new THREE.MeshBasicMaterial({ map: TEX.winDay, vertexColors: true }), lantern = new THREE.MeshBasicMaterial({ map: TEX.lantern, vertexColors: true });
   mats.winA = winA; mats.winB = winB; mats.lantern = lantern;
   area.special = { winA, winB, lantern, glowMat: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }) };
   addSky(area);
+  { const m = area.sky.cloudMat; m.transparent = false; m.blending = THREE.CustomBlending; m.blendSrc = THREE.SrcAlphaFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; } // the cloud deck is sky here: drawn before the ground (in the opaque pass, still blended), so a range's tops above it are not seen through it as white streaks
   const L = landGround(D); area.land = L; L.area = area; L.origin = D.origin;
   area.heightAt = (x, z) => L.local(x - OX, z - OZ); L.heightAt = (x, z) => L.local(x, z);
   const root = new THREE.Group(); root.position.set(OX, 0, OZ); root.matrixAutoUpdate = false; root.updateMatrix(); area.scene.add(root); area.root = root;
@@ -10289,6 +10299,12 @@ function buildLand(id) {
     for (const p of list) { p[0] += OX; p[2] += OZ; }
     if (small) { const cells = new Map(); for (const p of list) { const ck = Math.floor(p[0] / 64) * 100003 + Math.floor(p[2] / 64); let l = cells.get(ck); if (!l) cells.set(ck, l = []); l.push(p); } area.smallCells.set(k, cells); }
     else pool.set([list]); }
+  // trees far off sink into the haze darker than the ground about them, a dark blue-green, not lighter (the open country's haze lifts bright
+  // texels towards white, which on a wood's sunlit leaves 400 m off reads as glitter)
+  for (const p of Object.values(area.pools)) if (p.mat.customProgramCacheKey() === 'wildBillboard') { const prev = p.mat.onBeforeCompile;
+    p.mat.onBeforeCompile = sh => { prev(sh); sh.vertexShader = 'varying float vWy;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef USE_INSTANCING\n vWy = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).y;\n#else\n vWy = (modelMatrix * vec4(transformed, 1.0)).y;\n#endif');
+      sh.fragmentShader = '#define FAR_HIGH\nvarying float vWy;\n' + sh.fragmentShader.replace(FAR_FOG, LAND_FOG.replace(LAND_FOG_C, 'mix(' + 'clamp(0.64 + 0.3 * dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11)), 0.72, 0.9)' + ', ' + LAND_FOG_C + ', smoothstep(250.0, 800.0, vFogDepth))')); }; // (from 250 m to 800 m off their haze turns to the ground's, so a far wood fades with its slope and no tree stands out of it as a dark speck)
+    p.mat.customProgramCacheKey = () => 'wildBillboardLand'; }
   if (D.sprites) for (const s of D.sprites(L)) new SpriteBatch(area, s.tex, s.w, s.h, s.at.map(([x, y, z, sc]) => [x + OX, y, z + OZ, sc]));
   area.update = dt => landUpdate(area, dt);
   area.footing = (p, ox, oz) => landFooting(area, p, ox, oz);
@@ -10340,14 +10356,18 @@ function landMeshes(L, mats, root) {
     for (let q = 0; q < N - 1; q++) { edge(q, 0, q + 1, 0, 0, -1); edge(q, N - 1, q + 1, N - 1, 0, 1); edge(0, q, 0, q + 1, -1, 0); edge(N - 1, q, N - 1, q + 1, 1, 0); }
     root.add(groupMesh(g, mats.tGrass)); }
   // the coarse ground: every square that lies outside the fine one (it tucks a little under it), coloured as the land would be there
-  { const { NS, HS, XS, CS, RS } = L, g = { p: [], u: [], c: [], i: [] }, cs = new Float32Array(NS * NS * 3), hs = (i, j) => HS[clamp(j, 0, NS - 1) * NS + clamp(i, 0, NS - 1)];
+  // (D.farMat, if given, picks each square's ground as the city's terrain does, src/04_city.js matOf: scree above the trees, rock where it is sheer;
+  //  those are coloured by the light alone, their texture carrying their own colour)
+  { const { NS, HS, XS, CS, RS } = L, G = {}, cs = new Float32Array(NS * NS * 3), cl = new Float32Array(NS * NS * 3), hs = (i, j) => HS[clamp(j, 0, NS - 1) * NS + clamp(i, 0, NS - 1)];
     for (let j = 0; j < NS; j++) for (let i = 0; i < NS; i++) { const k = j * NS + i, x = XS(i), z = XS(j), h = HS[k], gx = (hs(i + 1, j) - hs(i - 1, j)) / (2 * CS), gz = (hs(i, j + 1) - hs(i, j - 1)) / (2 * CS), n = v3norm([-gx * 2.4, 1, -gz * 2.4]), sh = terrainShade(n), t = D.tint(x, z, h, n, { lush: 0, sl: Math.hypot(gx, gz), far: true });
-      cs[k * 3] = sh[0] * t[0]; cs[k * 3 + 1] = sh[1] * t[1]; cs[k * 3 + 2] = sh[2] * t[2]; }
+      cs[k * 3] = sh[0] * t[0]; cs[k * 3 + 1] = sh[1] * t[1]; cs[k * 3 + 2] = sh[2] * t[2]; cl[k * 3] = sh[0]; cl[k * 3 + 1] = sh[1]; cl[k * 3 + 2] = sh[2]; }
     for (let j = 0; j < NS - 1; j++) for (let i = 0; i < NS - 1; i++) { const x0 = XS(i), z0 = XS(j); if (x0 >= -R + CS * 0.5 && x0 + CS <= R - CS * 0.5 && z0 >= -R + CS * 0.5 && z0 + CS <= R - CS * 0.5) continue;
-      const ks = [j * NS + i, j * NS + i + 1, (j + 1) * NS + i, (j + 1) * NS + i + 1]; if (Math.max(...ks.map(k => HS[k])) < SEA - 3) continue; const base = g.p.length / 3;
-      for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const k = (j + dj) * NS + i + di, x = XS(i + di), z = XS(j + dj), inner = Math.max(Math.abs(x), Math.abs(z)) < R; g.p.push(x, HS[k] - (inner ? 2.5 : 0), z); g.u.push(x / 5, z / 5); g.c.push(cs[k * 3], cs[k * 3 + 1], cs[k * 3 + 2]); }
+      const ks = [j * NS + i, j * NS + i + 1, (j + 1) * NS + i, (j + 1) * NS + i + 1]; if (Math.max(...ks.map(k => HS[k])) < SEA - 3) continue;
+      const sl = Math.hypot(HS[ks[1]] - HS[ks[0]] + HS[ks[3]] - HS[ks[2]], HS[ks[2]] - HS[ks[0]] + HS[ks[3]] - HS[ks[1]]) / (2 * CS), key = D.farMat ? D.farMat(x0 + CS / 2, z0 + CS / 2, (HS[ks[0]] + HS[ks[3]]) / 2, sl) : 'tGrass';
+      const g = G[key] || (G[key] = { p: [], u: [], c: [], i: [] }), base = g.p.length / 3, C3 = key === 'tGrass' ? cs : cl, ft = (D.farTint && D.farTint[key]) || [1, 1, 1], steep = key === 'tRock', alongZ = Math.abs(HS[ks[1]] - HS[ks[0]] + HS[ks[3]] - HS[ks[2]]) > Math.abs(HS[ks[2]] - HS[ks[0]] + HS[ks[3]] - HS[ks[1]]);
+      for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const k = (j + dj) * NS + i + di, x = XS(i + di), z = XS(j + dj), inner = Math.max(Math.abs(x), Math.abs(z)) < R; g.p.push(x, HS[k] - (inner ? 2.5 : 0), z); g.u.push(steep ? (alongZ ? z : x) / 6 : x / 5, steep ? HS[k] / 6 : z / 5); g.c.push(C3[k * 3] * ft[0], C3[k * 3 + 1] * ft[1], C3[k * 3 + 2] * ft[2]); }
       g.i.push(base, base + 3, base + 1, base, base + 2, base + 3); }
-    root.add(groupMesh(g, mats.tGrass)); }
+    for (const [k, g] of Object.entries(G)) root.add(groupMesh(g, mats[k] || mats.tGrass)); }
   // the sea, wherever the land goes under it
   { const RS = L.RS * 1.25, g = { p: [], u: [], c: [], i: [] }, n = 24, st = 2 * RS / n; // (in squares, the texture repeated over them: one stretched over the whole sea reads as a dark band)
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x0 = -RS + i * st, z0 = -RS + j * st, base = g.p.length / 3; if (Math.max(...[[x0, z0], [x0 + st, z0], [x0, z0 + st], [x0 + st, z0 + st]].map(([x, z]) => D.base(x, z))) < SEA - 0.2 || D.base(x0 + st / 2, z0 + st / 2) < SEA + 6) {
@@ -10422,7 +10442,7 @@ const YB = { origin: [-17430, -660] };
 // the river: down the valley floor west of the fair, falling towards the sea far to the south
 YB.riverLv = z => z < -450 ? lerp(12.0, 16.5, smoothstep(-450, -1800, z)) : z < 450 ? lerp(12.0, 8.0, (z + 450) / 900) : z < 800 ? lerp(8.0, 4.5, (z - 450) / 350) : lerp(4.5, SEA + 0.2, smoothstep(800, 1150, z));
 YB.river = (() => {
-  const P = smoothLine([[-110, -1800], [-200, -1500], [-350, -1250], [-430, -1000], [-360, -760], [-268, -560], [-250, -300], [-272, -120], [-258, 60], [-244, 240], [-262, 420], [-236, 640], [-180, 860], [-205, 1080], [-275, 1300], [-310, 1550], [-325, 1800]], 8).map(([x, z]) => [x + 20 * Math.sin(z / 130 + 0.5) + 7 * Math.sin(z / 47 + 1.3), z]); // (bending gently across its floor)
+  const P = smoothLine([[-110, -1800], [-200, -1500], [-350, -1250], [-430, -1000], [-360, -760], [-268, -560], [-250, -300], [-272, -120], [-258, 60], [-244, 240], [-262, 420], [-236, 640], [-180, 860], [-205, 1080], [-275, 1300], [-310, 1550], [-325, 1800]], 8).map(([x, z]) => [x + 20 * Math.sin(z / 130 + 0.5) + 7 * Math.sin(z / 47 + 1.3) + 72 * smoothstep(210, 360, Math.abs(z)) * Math.sin(z / 82 - 0.3) * (0.75 + 0.25 * Math.sin(z / 190)), z]); // (bending across its floor; beyond the fair in wide meanders from one side to the other)
   return { P, wl: P.map(([, z]) => YB.riverLv(z)), w: P.map(([, z]) => 12 + 1.5 * smoothstep(-300, 400, z)), name: 'the river' };
 })();
 // where the river runs at a given z (a table every 2 m: it is asked for at every point of the ground)
@@ -10432,35 +10452,77 @@ function yarnRiverX(z) { const f = clamp((z + 1800) / 2, 0, 1799.999), q = Math.
 // its brow and easing out at its foot. Some 200 m north and south of the coombe it runs on in bays and spurs, wider and narrower, a great spur
 // thrown out west to the north (the river bends round it), and the downs above rise and fall along it and climb a little behind its brow
 YB.far = z => smoothstep(135, 260, Math.abs(z)); // (0 round the fair, 1 beyond: the arc's ends, 125 m out, stand where they did)
-YB.scarpFoot = z => lerp(-22 + 14 * Math.sin(z / 230 + 0.8) + 8 * Math.sin(z / 97 + 2), -28 + 55 * Math.sin(z / 125 + 1.2) + 20 * Math.sin(z / 52 + 0.3) - 125 * Math.exp(-(((z + 940) / 230) ** 2)) + 45 * Math.exp(-(((z - 760) / 190) ** 2)), YB.far(z));
+YB.scarpFoot = z => lerp(-22 + 14 * Math.sin(z / 230 + 0.8) + 8 * Math.sin(z / 97 + 2), Math.max(yarnRiverX(z) + 30, -165 + 45 * Math.sin(z / 125 + 1.2) + 22 * Math.sin(z / 52 + 0.3) - 40 * Math.exp(-(((z + 940) / 230) ** 2)) + 45 * Math.exp(-(((z - 760) / 190) ** 2)) + 75 * Math.exp(-(((z - 340) / 80) ** 2))), smoothstep(135, 330, Math.abs(z))); // (beyond the fair its spurs come down to within 30–120 m of the river)
 YB.scarpW = z => lerp(125 + 18 * Math.sin(z / 310 + 0.4), 150 + 28 * Math.sin(z / 95 + 2.2) + 12 * Math.sin(z / 41 + 1), YB.far(z)); // (beyond the fair 110–190 m: the face no steeper than about 33°)
 YB.downs = (x, z) => { const h0 = 58 + 3 * fbm(x / 300 + 2, z / 300, 2, 4130) - 0.012 * Math.max(0, x - 170), f = Math.max(YB.far(z), smoothstep(230, 420, x)); if (f <= 0) return h0;
   const e = x - YB.scarpFoot(z) - YB.scarpW(z), h1 = 57 + 6 * Math.sin(z / 160 + 0.4) + 3.5 * Math.sin(z / 70 + 1.9) + 3.5 * fbm(x / 430 + 2, z / 430, 2, 4131) + 6 * smoothstep(-70, 80, e) - 0.016 * Math.max(0, e - 80); // (a rounded shoulder behind the brow, then the long fall of the dip slope)
   return lerp(h0, h1, f); };
-// west of the river the land rises in long low swells some 40 m in the better part of a kilometre, with two broad spurs
-YB.westUp = (x, z, d, rl) => rl + 0.9 + 40 * smoothstep(25, 880, d) ** 0.8 + 5 * fbm(x / 300 + 4, z / 300, 2, 4132) * smoothstep(80, 320, d) + 0.4 * fbm(x / 90, z / 90, 2, 4107)
-  + 24 * Math.exp(-(((z - 930) / 240) ** 2)) * smoothstep(15, 260, d) + 14 * Math.exp(-(((z + 380) / 260) ** 2)) * smoothstep(40, 380, d); // (a broad spur south, the river bending round it, closing the view down the valley; a lower one behind Stanhollow)
 // the coombe: a dry valley cut back into the scarp, its floor rising gently from the mouth to the foot of its head, its sides and head steep
 YB.coombe = { half: x => lerp(60, 40, smoothstep(-40, 105, x)), floor: x => 15.2 + 6 * smoothstep(-20, 100, x), axis: x => 5 * Math.sin(x / 55), head: [70, 145] };
-// the valleys that shape the land beyond the fair: coombes cut back into the scarp, each running on from its head as a dry valley up onto the
-// downs and branching there; short gullies down the scarp's face between them; shallow dry valleys down the west side to the river; and the
-// fair's own coombe running on as a dry valley behind its head. Where each comes out on the valley floor it has spread a low fan
+// the valleys cut into the hill's face: coombes cut back into it, each running on from its head as a dry valley up the hill and branching
+// there; short gullies down the face between them; and the fair's own coombe running on as a dry valley behind its head (the hills about
+// have their own valleys). Where each comes out on the valley floor it has spread a low fan
 YB.coombes = [[-250, 0.8, -0.25, 1], [-385, 0.45, 0.1, 2], [-530, 1.2, -0.35, 3], [-700, 0.7, 0.2, 4], [-860, 1.0, -0.5, 5], [-1080, 0.8, 0.35, 6], [-1270, 1.1, -0.1, 7], [-1480, 0.7, 0.3, 8], [-1680, 1.0, -0.2, 9],
   [240, 0.85, 0.25, 11], [360, 0.5, -0.1, 12], [505, 1.15, 0.35, 13], [665, 0.7, -0.2, 14], [840, 1.0, 0.3, 15], [1010, 0.9, -0.15, 16], [1200, 0.8, 0.2, 17]]; // (where each meets the valley, its size, its heading off due east, its seed)
-YB.gullies = [-178, 186, -312, -455, -612, -780, -965, -1170, -1380, -1580, 300, 430, 585, 750, 925, 1105];
-YB.westVales = [[-1500, 0.9, -0.2, 30], [-1200, 1.0, 0.2, 29], [-900, 0.8, -0.1, 28], [-610, 1.0, 0.15, 21], [-330, 0.8, -0.1, 22], [-40, 0.9, 0.2, 23], [230, 0.7, -0.15, 24], [470, 1.0, 0.1, 25], [760, 0.8, -0.2, 26], [1000, 0.9, 0.15, 27]];
+YB.gullies = [-178, 186, -312, -612, -730, -1170, -1580, 300, 585, 640, 1105]; // (unevenly spaced: some coombes have a gully beside them, some none)
 YB.fans = YB.coombes.map(([z0, sz]) => [YB.scarpFoot(z0) - 34, z0, 0.8 + 1.2 * sz, 45 + 45 * sz]);
 YB.fanAt = (x, z) => { let h = 0; for (const [fx, fz, A, R] of YB.fans) { const dx = x - fx, dz = z - fz; if (dx > R || dx < -R || dz > R || dz < -R) continue; const r = Math.hypot(dx, dz) / R; if (r < 1) h += A * (1 - r) * (1 - r); } return h; };
-// the land without its valleys: the west side, the valley floor (with the fans), the scarp, the downs and the fair's coombe. Round the fair
-// (YB.far 0, and west of x = 230) it is the land as laid out on 2026-12-02, on which the fair, the bank, its humps and the meads were made
-function yarnSurf(x, z) {
+// the land as laid out on 2026-12-02 round the fair: the valley floor (with the fans), the scarp and the fair's coombe, on which the fair, the
+// bank, its humps and the meads were made. It is kept within about 135 m of the fair's middle (YB.far 0) and west of x = 105, just behind the coombe's head
+function yarnSurf0(x, z) {
   const rx = yarnRiverX(z), rl = YB.riverLv(z);
-  if (x < rx) return YB.westUp(x, z, rx - x, rl);
-  const floor = rl + 0.9 + 0.012 * Math.max(0, x - rx - 25) + 0.35 * fbm(x / 90, z / 90, 2, 4107) + YB.fanAt(x, z), xf = YB.scarpFoot(z), u = clamp((x - xf) / YB.scarpW(z), 0, 1);
+  const floor = rl + 0.9 + YB.floorRise(x, z) + 0.35 * fbm(x / 90, z / 90, 2, 4107) + YB.fanAt(x, z), xf = YB.scarpFoot(z), u = clamp((x - xf) / YB.scarpW(z), 0, 1);
   let h = lerp(floor, YB.downs(x, z), smoothstep(0, 1, u ** lerp(1, 1.5, YB.far(z)))); // (beyond the fair the chalk's own profile: a long gentle foot, steep above, rounded at the brow)
   const Cb = YB.coombe, q = Math.abs(z - Cb.axis(x)) / Cb.half(x), f = (1 - smoothstep(0.26, 1.15, q)) * (1 - smoothstep(Cb.head[0], Cb.head[1], x));
   if (f > 0) h = lerp(h, Math.min(h, Cb.floor(x) + 2.5 * q * q), f);
   return h;
+}
+// the hill country round it (the user's fourth feedback, 2026-12-04): hills on both sides of the valley, the river's floor narrow between
+// their spurs. Yarnbury's hill is the first of the mountains: above the fair its top climbs on in shoulders to a crest, and beyond a saddle the
+// range stands east and north-east
+// the floor east of the river: level along the river and at the meads and the fair (the old design, within 130 m of the fair's middle), elsewhere
+// a foot slope rising at 2–4° from some 16 m out to the hills' feet. Round the old loop the level ground reaches out over it first
+YB.floorRise = (x, z) => { const rx = yarnRiverX(z), lv = rx + 7 + 12 * (0.5 + 0.5 * fbm(z / 170, 6.1, 2, 4191)), xl = Math.max(lv, lerp(lv, -92, 1 - smoothstep(60, 110, Math.abs(z - 150)))), d = Math.max(0, x - xl), m = smoothstep(130, 190, Math.abs(z));
+  const dt = 28 + 30 * (0.5 + 0.5 * fbm(z / 230, 2.2, 2, 4192)); return lerp(0.012 * Math.max(0, x - rx - 25), 0.068 * d * d / (d + 30) + 1.8 * smoothstep(dt - 4, dt + 4, d) * smoothstep(-0.2, 0.2, fbm(z / 300, 5.5, 2, 4193)), m); }; // (and here and there a low terrace step, 2 m)
+YB.floorH = (x, z) => { const rx = yarnRiverX(z), rl = YB.riverLv(z); return rl + 0.9 + 0.35 * fbm(x / 90, z / 90, 2, 4107) + (x > rx ? YB.floorRise(x, z) + YB.fanAt(x, z) : 0); }; // (the river's floor, rising to the hills' feet)
+YB.hillN = (x, z, s) => { const wx = x + 45 * fbm(x / 260 + s, z / 260, 2, 4150), wz = z + 45 * fbm(x / 260, z / 260 + s, 2, 4151); return 0.6 * ridgeNoise(wx / 190, wz / 190, 4, 4152 + s) + 0.4 * (fbm(wx / 120, wz / 120, 4, 4153 + s) * 0.5 + 0.5); }; // (the game's own hills, at the size of a walk: crests some 200 m apart)
+// the villages' and farms' shoulders (centre, radius of the gentle ground, radius it reaches out to): the land there is laid back to a slope of
+// at most 3.5° along its own fall, blending out into the hillside (a village takes the gentlest ground about; the land adapts to it)
+YB.shelves = [[-350, -200, 55, 170, 21], [-165, 345, 40, 120], [312, -214, 40, 150], [-140, -250, 30, 90], [288, 116, 30, 120]];
+YB.calm = (x, z) => { let c = 1; for (const [vx, vz, r] of YB.shelves) c *= smoothstep(r * 0.45, r, Math.hypot(x - vx, z - vz)); return c; }; // (the villages and the farms on gentler ground)
+// side valleys: the zero lines of a field stretched across the valley, so they run down to the river between spurs (0 on a valley's floor, 1 on
+// the spurs; the generator's own valleys, src/03_terrain.js wildValley, wind along such lines)
+YB.vale = (x, z, s) => { const qx = x + 90 * fbm(x / 420, z / 420, 2, 4170 + s), qz = z + 90 * fbm(x / 420 + 3.1, z / 420, 2, 4171 + s), f = fbm(qx / 650, qz / 320, 2, 4172 + s) + 0.025 * fbm(x / 60, z / 60, 2, 4173 + s);
+  const u = Math.min(1, Math.abs(f) / 0.55); return u * u * (3 - 2 * u) * 0.8 + 0.2 * u; }; // (a valley some 300 m from the next, its floor rounded; the spurs between rounded too, highest along their middles)
+YB.vale2 = (x, z, s) => { const qx = x + 110 * fbm(x / 380, z / 380, 2, 4175 + s), qz = z + 110 * fbm(x / 380 + 1.7, z / 380, 2, 4176 + s), f = fbm(qx / 340, qz / 560, 2, 4177 + s) + 0.03 * fbm(x / 50, z / 50, 2, 4178 + s);
+  const u = Math.min(1, Math.abs(f) / 0.5); return u * u * (3 - 2 * u) * 0.8 + 0.2 * u; }; // (a second set, crossing the first: the valleys branch and differ in size)
+YB.rangeM = (x, z) => { const a = smoothstep(380, 1250, x + 200 * fbm(z / 800, 1.3, 2, 4160)), b = smoothstep(-650, -1700, z + 180 * fbm(x / 800, 2.1, 2, 4161)) * smoothstep(-700, 100, x); return (1 - (1 - a) * (1 - b)) * (1 - smoothstep(450, 1250, z)); }; // (east and north-east, rising out of the hills; open to the estuary in the south; the two arms joined softly, not by a max, which left a straight crease)
+YB.rangeH = (x, z, V) => { const m = YB.rangeM(x, z); if (m <= 0) return 0; const qx = x + 110 * fbm(x / 380, z / 380, 2, 4162), qz = z + 110 * fbm(x / 380 + 5, z / 380, 2, 4163);
+  return m * (120 + 260 * ridgedMF(qx / 620, qz / 620, 5, 4164, 1.6)) * (1 - 0.6 * smoothstep(2000, 2600, Math.max(x, -z))); }; // (ridges and peaks with shoulders and spurs, as the generator's ranges, the side valleys running on up into them; lower towards the map's far edge)
+YB.eastLand = (x, z, F) => { const e = x - YB.scarpFoot(z), W = YB.scarpW(z), u = clamp(e / W, 0, 1), V = Math.min(YB.vale(x, z, 23), lerp(1, YB.vale2(x, z, 24), 0.6 * smoothstep(60, 260, e))), c = YB.calm(x, z), hill = (1 - smoothstep(200, 360, Math.abs(z + 20))) * smoothstep(-60, 120, e); // (Yarnbury's own hill: only shallow dips across its top)
+  const top = 58 + 6 * Math.sin(z / 160 + 0.4) + 3.5 * Math.sin(z / 70 + 1.9) + 24 * YB.far(z) * smoothstep(300, 600, Math.abs(z)) * fbm(z / 260, 3.3, 2, 4190), face = (top - F) * smoothstep(0, 1, u ** lerp(1, 0.8, YB.far(z))), r = e - 0.8 * W; // (its face as the scarp's round the fair: the same height at its brow)
+  const T = face + lerp(0.15, 0.22, smoothstep(180, 330, x)) * (r > 0 ? r + 25 * Math.exp(-r / 25) - 25 : 0) + 34 * Math.exp(-(((x - 390) / 160) ** 2) - (((z + 30) / 340) ** 2)) * smoothstep(0.6, 1.1, e / W); // (then the shoulders climbing on to Yarnbury's crest, not levelling off)
+  let h = F + T - Math.min(T * (1 - lerp(0.32, 0.85, hill)), 38) * (1 - lerp(V, 1, 1 - c)); const lt = (1 - smoothstep(380, 480, Math.abs(z))) * (1 - smoothstep(220, 320, x)); // (along the stretch of hillside the carrier follows, its side valleys no lower
+  if (lt > 0) h = lerp(h, Math.max(h, Math.min(F + T, 42)), lt);                                                                                         //  than some 10 m above it: its level then runs on round the face, into the coombes and out)
+  return h + 20 * (YB.hillN(x, z, 0) - 0.42) * smoothstep(0.75, 1.35, u) * c + YB.rangeH(x, z, V); }; // (the face itself smooth between its coombes and gullies: the noise's creases read as combing)
+YB.westLand = (x, z, F, d) => { const dw = 5 + 14 * (0.5 + 0.5 * fbm(z / 260, 4.4, 2, 4174)), e = Math.max(0, d - dw), V = Math.min(YB.vale(x, z, 11), lerp(1, YB.vale2(x, z, 12), 0.75)), c = YB.calm(x, z); // (a strip of flood plain this side too, 8–26 m)
+  const e2 = e * e / (e + 35 + 60 * Math.exp(-(((z + 200) / 80) ** 2))), wx = x + 120 * fbm(x / 700, z / 700, 2, 4181), wz = z + 120 * fbm(x / 700 + 2.7, z / 700, 2, 4182);
+  const T = 104 * (1 - Math.exp(-e2 / 135)) + 0.03 * Math.max(0, e - 600) + 24 * Math.exp(-(((z - 930) / 240) ** 2)) * smoothstep(15, 260, d) + 60 * smoothstep(40, 450, e) * (ridgeNoise(wx / 520, wz / 520, 3, 4180) - 0.35) + 42 * Math.exp(-(((z - 540) / 130) ** 2)) * smoothstep(10, 140, d) + 90 * smoothstep(800, 2100, e) * (0.6 + 0.4 * fbm(x / 900, z / 900, 2, 4184)); // (and further out the hills grow, some 150 m)
+  return F + T - Math.min(T * 0.7, 46 + 10 * fbm(x / 300, z / 300, 2, 4183)) * (1 - lerp(V, 1, 1 - c)) + 27 * (YB.hillN(x, z, 7.3) - 0.42) * smoothstep(0, 150, e) * c * (0.55 + 0.9 * smoothstep(-0.4, 0.4, fbm(x / 520, z / 520, 2, 4185))); }; // (its foot concave: level, then steepening over some 40 m)
+const yarnOver = (F, L, k) => { const t = L - F; return t <= 0 ? F : F + t * t / (t + k); }; // (the land L where it stands above the floor F, met smoothly: the floor itself not lifted)
+function yarnSurf(x, z) {
+  let h = yarnSurf1(x, z);
+  for (const S of YB.shelves) { const dx = x - S[0], dz = z - S[1]; if (dx > S[3] || dx < -S[3] || dz > S[3] || dz < -S[3]) continue; const r = Math.hypot(dx, dz); if (r >= S[3]) continue;
+    if (!S.P) { const e = S[2] * 0.6, c = S[4] ?? yarnSurf1(S[0], S[1]), gx = (yarnSurf1(S[0] + e, S[1]) - yarnSurf1(S[0] - e, S[1])) / (2 * e), gz = (yarnSurf1(S[0], S[1] + e) - yarnSurf1(S[0], S[1] - e)) / (2 * e), g = Math.hypot(gx, gz) || 1e-6, k = g > 0.06 ? 0.06 / g : 1; S.P = [c, gx * k, gz * k, gx / g, gz / g, S[0] * 0.013 + S[1] * 0.007]; }
+    const [c, px, pz, ux, uz, sd] = S.P, a = dx * ux + dz * uz, b = dz * ux - dx * uz, q = Math.hypot(a * 1.35, b) / (1 + 0.18 * Math.sin(2 * Math.atan2(b, a) + sd) + 0.1 * Math.sin(3 * Math.atan2(b, a) + 2 * sd)); // (longer along the contour than down the fall, its edge irregular)
+    if (q < S[3]) h = lerp(h, c + px * dx + pz * dz, 1 - smoothstep(S[2], S[3], q)); }
+  return h;
+}
+function yarnSurf1(x, z) {
+  const rx = yarnRiverX(z), kw = x > rx ? (1 - YB.far(z)) * (1 - smoothstep(105, 190, x)) : 0;
+  const h0 = kw > 0 ? yarnSurf0(x, z) : 0; if (kw >= 1) return h0;
+  const F = YB.floorH(x, z); let h = yarnOver(F, x < rx ? YB.westLand(x, z, F, rx - x) : YB.eastLand(x, z, F), 3); // (the floor where the hills go down below it)
+  return kw > 0 ? lerp(h, h0, kw) : h;
 }
 const yarnSmin = (a, b, k) => { if (k <= 0) return Math.min(a, b); const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
 YB.net = (() => {
@@ -10477,32 +10539,22 @@ YB.net = (() => {
     const id = vid++; for (let i = 1; i < Q.length; i++) segs.push([Q[i - 1], Q[i], id]); return Q; };
   // a dry valley walked up from (x, z): d0 m deep where it starts (or deepening from nothing, rising out of the valley floor), shallowing to
   // nothing at its head; it branches once or twice, the branches at a sharp angle pointing up the land
-  const dry = (x, z, a, len, d0, wd, sd, lev, rise) => {
-    const P = walk(x, z, a, len, 0.55, sd, 16), Q = lay(P, (s, S) => { const e = s / len, d = d0 * (rise ? smoothstep(0, 0.25, e) : 1) * Math.max(0, 1 - e) ** 0.8; return [S - d, wd * lerp(1, 0.55, e), clamp(d / 55, 0.11, 0.3) + 0.02 * Math.sin(sd * 1.9), 34]; }); // (its sides steeper where it is deeper: a dry valley some 150 m across)
+  const dry = (x, z, a, len, d0, wd, sd, lev, rise, rel) => {
+    const P = walk(x, z, a, len, 0.55, sd, 16), Q = lay(P, (s, S) => { const e = s / len, d = d0 * (rise ? smoothstep(0, 0.25, e) : 1) * Math.max(0, 1 - e) ** 0.8; return [S - d, wd * lerp(1, 0.55, e), clamp(d / 55, 0.11, 0.3) + 0.02 * Math.sin(sd * 1.9), 34]; }, false, rel); // (its sides steeper where it is deeper: a dry valley some 150 m across; rel: cut down from the land wherever it lies, its sides following the hill's own slope)
     if (lev >= 2) return Q; const nb = len > 300 ? 2 : len > 160 ? 1 : 0;
     for (let b = 0; b < nb; b++) { const i = Math.floor(lerp(0.22, 0.62, (b + rng.next()) / nb) * (Q.length - 2)), q = Q[i], q2 = Q[i + 1], ang = Math.atan2(q2[1] - q[1], q2[0] - q[0]) + ((b + sd) % 2 ? 1 : -1) * rng.range(0.6, 1.0);
-      dry(q[0], q[1], ang, len * rng.range(0.35, 0.55), Math.max(0.5, q[6] - q[2]), wd * 0.7, sd * 7 + b + 1, lev + 1, false); } return Q; };
+      dry(q[0], q[1], ang, len * rng.range(0.35, 0.55), Math.max(0.5, q[6] - q[2]), wd * 0.7, sd * 7 + b + 1, lev + 1, false, rel); } return Q; };
   for (const [z0, sz, tilt, sd] of YB.coombes) {
     const x0 = YB.scarpFoot(z0) - 30, Lc = 80 + 80 * sz, P = walk(x0, z0, tilt, 30 + Lc, 0.35, sd), m = P[P.length - 1], m2 = P[P.length - 2];
     const flm = yarnSurf(x0, z0), dh = 5 + 5 * sz, flh = yarnSurf(m[0], m[1]) - dh - 10, kc = 0.48 + 0.07 * Math.sin(sd * 2.3);
     const Q = lines[z0] = lay(P, s => { const t = clamp((s - 30) / Lc, 0, 1); return [flm + (flh - flm) * t ** 1.25, lerp(7, 11 + 7 * sz, t), kc, lerp(16, 24, t)]; }); // (round-bottomed, its floor 15–35 m across)
-    const Qh = dry(m[0], m[1], Math.atan2(m[1] - m2[1], m[0] - m2[0]), 130 + 120 * sz, dh + 4, 10 + 8 * sz, sd + 50, 1, false); lines[z0] = Q.concat(Qh.slice(1)); // (its head valley, up to the crest; the coombe's line runs on up it)
+    const Qh = dry(m[0], m[1], Math.atan2(m[1] - m2[1], m[0] - m2[0]), 130 + 120 * sz, dh + 4, 10 + 8 * sz, sd + 50, 1, false, true); lines[z0] = Q.concat(Qh.slice(1)); // (its head valley, up to the crest; the coombe's line runs on up it)
     if (sz >= 0.95) { const i = Math.floor(Q.length * 0.55), q = Q[i], q2 = Q[i + 1], ang = Math.atan2(q2[1] - q[1], q2[0] - q[0]) + (sd % 2 ? 0.9 : -0.9), L2 = Lc * 0.55, P2 = walk(q[0], q[1], ang, L2, 0.3, sd + 70), e2 = P2[P2.length - 1], fh2 = yarnSurf(e2[0], e2[1]) - 9; // (a side coombe off the bigger ones)
       lay(P2, s => [q[2] + (fh2 - q[2]) * (s / L2) ** 1.4, 5, kc + 0.04, 14]); }
   }
   for (const z0 of YB.gullies) { const sd = z0 / 97, x0 = YB.scarpFoot(z0) - 8, len = YB.scarpW(z0) * 0.97 + 8, P = walk(x0, z0, 0.2 * Math.sin(sd), len, 0.3, sd + 40), dg = 4 + 2.5 * Math.abs(Math.sin(sd * 1.3)); // (from the foot to the brow: a gully that stopped partway up would never close)
     lay(P, (s, S) => [S - dg * Math.sin(Math.PI * clamp(s / len, 0, 1)) ** 0.7, 2, 0.5, 12], false, true); }
-  for (const [z0, sz, tilt, sd] of YB.westVales) dry(yarnRiverX(z0) - 30, z0, Math.PI + tilt, 320 + 400 * sz, 8 + 6 * sz, 14 * sz, sd, 0, true);
-  dry(150, 4, 0.18, 240, 6, 14, 31, 1, false); // (the fair's coombe, on behind its head up to the crest)
-  // dry valleys down the dip of the downs, away from the scarp: each from near the crest, deepening for a kilometre or more as it goes east,
-  // its branches coming in from up the land
-  const dip = (x, z, a, len, d0, wd, sd) => {
-    const P = walk(x, z, a, len, 0.7, sd, 16), Q = lay(P, (s, S) => { const e = s / len, d = d0 * smoothstep(0, 0.22, e) * (1 - 0.25 * e); return [S - d, wd * lerp(0.5, 1, e), clamp(d / 40, 0.13, 0.34), 30]; }, true); // (broad and flat-floored, its sides steeper the deeper it is)
-    const nb = len > 900 ? 3 : len > 500 ? 2 : 1;
-    for (let b = 0; b < nb; b++) { const i = Math.floor(lerp(0.3, 0.85, (b + rng.next()) / nb) * (Q.length - 2)), q = Q[i], q2 = Q[i + 1], back = Math.atan2(q[1] - q2[1], q[0] - q2[0]) + ((b + Math.round(sd)) % 2 ? 1 : -1) * rng.range(0.5, 0.9);
-      dry(q[0], q[1], back, rng.range(250, 500), Math.max(0.5, q[6] - q[2]), wd * 0.7, sd * 5 + b + 3, 1, false); } };
-  for (let z = -1700, q = 0; z < 1750; z += rng.range(230, 470), q++) { const x = YB.scarpFoot(z) + YB.scarpW(z) + rng.range(40, 140), oz = [-1150, 50, 1250].reduce((a, b) => Math.abs(b - z) < Math.abs(a - z) ? b : a); // (each heading for one of a few outlets far east, so they draw together and join)
-    dip(x, z, Math.atan2(oz - z, 1900 - x) + rng.range(-0.2, 0.2), rng.range(600, 1500), rng.range(6, 16), rng.range(10, 22), 80 + q); }
+  dry(150, 4, 0.18, 240, 6, 14, 31, 1, false, true); // (the fair's coombe, on behind its head up the hill)
   // an index of the lines by 40 m cells, each listing the stretches near enough to cut the land in it
   const C = 40, o = -1880, n = 94, cells = Array.from({ length: n * n }, () => []);
   for (const sg of segs) { const [a, b] = sg, r = Math.max(a[7], b[7]) + 30; // (out to where its sides meet the land, and the rounding of its shoulders)
@@ -10550,7 +10602,10 @@ YB.trace = (x, z, dz0, L0, grad, stop) => { const B = yarnBroad, P = [[x, z, L0]
     tx = ax; tz = az; x += 2 * tx; z += 2 * tz; s += 2; const off = lerp(-0.15, 0.5, smoothstep(0, 40, s)), L = L0 + grad * s + off; // (cut into the slope: the land on its line half a metre above the water)
     for (let q = 0; q < 4; q++) { [gx, gz] = gr(x, z); const g2 = gx * gx + gz * gz || 1e-6, e = B(x, z) - L; let mx = -e * gx / g2, mz = -e * gz / g2; const ml = Math.hypot(mx, mz); if (ml > 2) { mx *= 2 / ml; mz *= 2 / ml; } x += mx; z += mz; }
     P.push([x, z, L - off]); if (Math.abs(z) > 470 || Math.abs(x) > 470) break;
-    if (stop) { const b = YB.lineD(x, z, stop); if (b.d < 6 && P.pd != null && b.d > P.pd) { P.pop(); const q = P[P.length - 1], c = YB.lineD(q[0], q[1], stop), A = stop[c.k - 1], Bq = stop[c.k]; P[P.length - 1] = [lerp(A[0], Bq[0], c.t), lerp(A[1], Bq[1], c.t), q[2]]; P.cross = c; break; } P.pd = b.d < 6 ? b.d : null; } }
+    if (stop) { const q0 = P[P.length - 2], q1 = P[P.length - 1]; let hit = null; // (where its step crosses the coombe's floor line: there it stops, on the line)
+      for (let k = 1; k < stop.length && !hit; k++) { const A = stop[k - 1], Bq = stop[k], rx = q1[0] - q0[0], rz = q1[1] - q0[1], sx = Bq[0] - A[0], sz = Bq[1] - A[1], den = rx * sz - rz * sx; if (Math.abs(den) < 1e-9) continue;
+        const u = ((A[0] - q0[0]) * sz - (A[1] - q0[1]) * sx) / den, t = ((A[0] - q0[0]) * rz - (A[1] - q0[1]) * rx) / den; if (u >= 0 && u <= 1 && t >= 0 && t <= 1) hit = { k, t, d: 0 }; }
+      if (hit) { const A = stop[hit.k - 1], Bq = stop[hit.k]; P[P.length - 1] = [lerp(A[0], Bq[0], hit.t), lerp(A[1], Bq[1], hit.t), q1[2]]; P.cross = hit; break; } } }
   const R = [P[0]]; let acc = 0; for (let i = 1; i < P.length; i++) { acc += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); if (acc >= 6) { R.push(P[i]); acc = 0; } } // (a point every 6 m)
   if (P.cross && R[R.length - 1] !== P[P.length - 1]) R.push(P[P.length - 1]); // (ending on the coombe's floor line)
   let Q = R; for (let r = 0; r < 12; r++) Q = Q.map((p, i) => i === 0 || i === Q.length - 1 ? p : [(Q[i - 1][0] + 2 * p[0] + Q[i + 1][0]) / 4, (Q[i - 1][1] + 2 * p[1] + Q[i + 1][1]) / 4, p[2]]); // (eased round the bends: across the floor of a tight coombe it runs on a short bank)
@@ -10586,10 +10641,10 @@ YB.inMead = (x, z, m = 0) => z > YB.mead.z0 - 6 - m && z < YB.mead.z1 + 6 + m &&
 // broad shape). None on the floated meads, which want an even fall, little on the fair's floor and the river's flood plain, none along the bank's
 // feet or round the start (so the first view sees the bank from its foot), none where the land runs down to the sea
 // how much a point is on the valley floor (the flood plain)
-YB.floorAt = (x, z) => { const rx = yarnRiverX(z); return x > rx ? 1 - smoothstep(-20, 30, x - YB.scarpFoot(z)) : 1 - smoothstep(120, 260, rx - x); };
+YB.floorAt = (x, z) => { const rx = yarnRiverX(z); return x > rx ? 1 - smoothstep(-20, 30, x - YB.scarpFoot(z)) : 1 - smoothstep(20, 70, rx - x); };
 // the river's old loops on the floor: crescents about as wide as the river and half a metre to a metre deep, their ends tapering (centre, radius,
 // from and to as angles in turns of π: 0 east, 0.5 south; width, depth). The first still holds water in two pools along it (YB.ponds)
-YB.oxbows = [[-172, 150, 60, -0.5, 0.75, 32, 0.9], [-332, 58, 55, 0.35, 1.6, 18, 0.6], [-338, 302, 48, 0.45, 1.65, 16, 0.7]];
+YB.oxbows = [[-172, 150, 60, -0.5, 0.75, 32, 0.9]]; // (the west side's two went with its flood plain: the hills come down to the river there)
 YB.oldCh = (x, z) => { let v = 0; for (const [cx, cz, r, a0, a1, w, dp] of YB.oxbows) { const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz); if (Math.abs(d - r) > w * 1.6) continue;
     let a = Math.atan2(dz, dx) / Math.PI; while (a < a0) a += 2; const e = (a <= a1 ? Math.min(a - a0, a1 - a) : -Math.min(a - a1, a0 + 2 - a)) * Math.PI * r; // (e: how far in from its nearer end, along it)
     v = Math.max(v, dp * Math.exp(-(((d - r) / (w * 0.45)) ** 2)) * smoothstep(-0.3 * w, 1.2 * w, e)); } return v; };
@@ -10645,8 +10700,8 @@ YB.ponds = [[-0.35, 0.0, 10, 0.4], [0.09, 0.28, 6.5, 2.1]].map(([a0, a1, wm, sd]
 YB.ways = [
   { id: 'fair', kind: WAY.track, seed: 11, P: smoothLine([[-480, -226], [-430, -206], [-385, -212], [-340, -196], [-262, -182], [-200, -163], [-140, -146], [-95, -138], [-50, -128], [-12, -114], [12, -106], [34, -86], [56, -64], [57, -40], [42, -18], [28, -6]], 5) },
   { id: 'holley', kind: WAY.lane, seed: 12, P: smoothLine([[28, -6], [62, -13], [98, -27], [130, -48], [158, -72], [190, -100], [240, -148], [300, -205], [360, -240], [480, -282]], 5) },
-  { id: 'fernby', kind: WAY.lane, seed: 13, P: smoothLine([[28, -6], [27, 28], [32, 56], [40, 76], [32, 88], [20, 98], [8, 116], [-2, 150], [-16, 200], [-40, 260], [-62, 310], [-80, 360], [-95, 420], [-110, 490]], 5) },
-  { id: 'westfarm', kind: WAY.lane, seed: 15, P: smoothLine([[-200, -163], [-192, -210], [-176, -258], [-160, -296]], 5) },
+  { id: 'fernby', kind: WAY.lane, seed: 13, P: smoothLine([[28, -6], [27, 28], [32, 56], [40, 76], [32, 88], [20, 98], [8, 116], [-2, 150], [-28, 186], [-72, 214], [-118, 238], [-148, 278], [-162, 318], [-166, 350], [-178, 400], [-192, 450], [-205, 500]], 5) },
+  { id: 'westfarm', kind: WAY.lane, seed: 15, P: smoothLine([[-200, -163], [-190, -200], [-172, -232], [-154, -248]], 5) },
   { id: 'eastfarm', kind: WAY.lane, seed: 14, P: smoothLine([[215, -124], [245, -60], [268, 20], [282, 98]], 5) },
 ];
 // the buildings' places
@@ -10656,11 +10711,11 @@ YB.pens = { x0: -20, z0: -31, x1: 18, z1: 38, bx: [-20, -6.4, 7.2], bz: [-31, -1
 YB.hatch = { x: YB.dX(2) - 3.2, z: 2 }; YB.hatch.wl = YB.wlC(2);
 YB.pool = { x: YB.dX(4) - 30, z: 5 };
 YB.villages = [
-  { id: 'stanhollow', name: 'Stanhollow', x: -362, z: -206, n: 10, church: [-392, -148] },
-  { id: 'fernby', name: 'Fernby', x: -78, z: 364, n: 5 },
+  { id: 'stanhollow', name: 'Stanhollow', x: -350, z: -200, n: 10, church: [-383, -144] },
+  { id: 'fernby', name: 'Fernby', x: -165, z: 345, n: 5 },
   { id: 'holley', name: 'Holley', x: 312, z: -214, n: 4 },
 ];
-YB.farms = [{ x: -158, z: -312, ang: 0.2 }, { x: 288, z: 116, ang: -1.3 }];
+YB.farms = [{ x: -140, z: -250, ang: 0.2 }, { x: 288, z: 116, ang: -1.3 }];
 YB.drowner = { x: -78, z: -46, ang: Math.PI / 2 };
 YB.clump = [124, 66]; // (a clump of beech on the coombe's south rim, over the fair)
 YB.barrows = [[130, -66, 9], [262, -36, 10], [214, 158, 12], [228, -6, 8], [207, 24, 6], [104, -150, 8], [98, 152, 7]]; // (two on the brow, on the skyline from the valley)
@@ -10682,12 +10737,25 @@ function yarnEarth(x, z, h) {
 }
 // the colour of the turf: pasture and hay in the valley, lush green on the watered meads and by the water, short and pale up the scarp and on
 // the downs, worn and dusty where the fair treads, dark under the woods
+// the far ground's own stuff, as the city's mountains have it (src/04_city.js matOf): above the trees the range breaks up into scree, and its
+// sheerest faces are bare rock
+function yarnFarMat(x, z, h, sl) {
+  const m = YB.rangeM(x, z); if (m < 0.35) return 'tGrass'; // (only on the range itself: lone squares of stone on the hills read as patches)
+  if (sl > 0.78 && h > 180) return 'tRock';
+  const n1 = fbm(x / 260, z / 260, 2, 4330), n2 = fbm(x / 70, z / 70, 2, 4332);
+  if (h > 440 + 30 * n2) return 'tScree'; // (the highest tops pale whatever their slope)
+  if (h > 215 + 60 * n1 + 30 * n2 - 140 * Math.max(0, sl - 0.3) && sl > 0.16 + 0.14 * (0.5 + 0.5 * n2)) return 'tScree'; // (lower down the steep faces and gullies, in tongues; the gentle ledges and saddles stay green)
+  return 'tGrass';
+}
 function yarnTint(x, z, h, n, o) {
   const dry = clamp(0.5 + 0.42 * fbm(x / 120, z / 120, 3, 41), 0, 1), patch = 1 + 0.06 * fbm(x / 26, z / 26, 2, 55) + 0.04 * fbm(x / 70, z / 70, 2, 56);
   let r = lerp(1.0, 1.18, dry) * patch, g = lerp(0.97, 0.95, dry) * patch, b = lerp(0.8, 0.72, dry) * patch;
   const vale = 1 - smoothstep(20, 220, Math.abs(x - yarnRiverX(z))); r = lerp(r, 0.78, vale * 0.55); g = lerp(g, 1.06, vale * 0.55); b = lerp(b, 0.6, vale * 0.55);
   const rough = smoothstep(0.05, 0.45, fbm(x / 340 + 7, z / 340, 2, 48)); r = lerp(r, 1.16, rough * 0.35); g = lerp(g, 0.95, rough * 0.35); b = lerp(b, 0.68, rough * 0.35);
   const downs = smoothstep(24, 46, h + 6 * fbm(x / 60, z / 60, 2, 4307)) * (x > yarnRiverX(z) ? 1 : 0); r = lerp(r, 1.3, downs * 0.55); g = lerp(g, 1.1, downs * 0.55); b = lerp(b, 0.68, downs * 0.55); // short turf up the scarp and on the downs, pale and yellow in August
+  { const hi = smoothstep(120, 260, h + 25 * fbm(x / 140, z / 140, 2, 4320)), rk = smoothstep(95, 170, h) * smoothstep(0.42, 0.85, o.sl || 0); // the range and Yarnbury's crest: thinner grass high up, grey stone where it is steep
+    r = lerp(r, 0.95, hi * 0.35); g = lerp(g, 0.93, hi * 0.35); b = lerp(b, 0.76, hi * 0.35); r = lerp(r, 0.98, rk * 0.6); g = lerp(g, 0.95, rk * 0.6); b = lerp(b, 0.9, rk * 0.6);
+    if (o.far && h > 50) { const fw = smoothstep(-0.2, 0.2, fbm(x / 320 + 2, z / 320, 2, 4321)) * smoothstep(0.1, 0.3, o.sl || 0) * smoothstep(60, 110, h) * (1 - smoothstep(215, 285, h)); r = lerp(r, 0.36, fw * 0.8); g = lerp(g, 0.5, fw * 0.8); b = lerp(b, 0.4, fw * 0.8); } } // (dark conifer woods in a belt on the range's lower slopes, up to the scree, far off)
   { const wet = smoothstep(0.1, 0.4, fbm(x / 55 + 3, z / 55, 2, 4310)) * (1 - smoothstep(60, 160, Math.abs(x - yarnRiverX(z)))); r = lerp(r, 0.78, wet * 0.35); g = lerp(g, 0.98, wet * 0.35); b = lerp(b, 0.66, wet * 0.35); } // (rushy, cooler ground on the wet flats by the river)
   { const oc = Math.min(1, YB.oldCh(x, z) / 0.6); if (oc > 0.05) { r = lerp(r, 0.66, oc * 0.55); g = lerp(g, 1.0, oc * 0.55); b = lerp(b, 0.55, oc * 0.55); } } // (the old channels' floors damper, a darker green)
   if (o.lush) { r = lerp(r, 0.74, o.lush * 0.6); g = lerp(g, 1.08, o.lush * 0.6); b = lerp(b, 0.56, o.lush * 0.6); }
@@ -10715,8 +10783,9 @@ function yarnWood(x, z) {
   if (x > 480 || x < -480 || z > 480 || z < -480) return 0;
   const sl = YB.slope(x, z), n = fbm(x / 100, z / 100, 2, 4301) + 0.35 * fbm(x / 32, z / 32, 1, 4305), u = (x - YB.scarpFoot(z)) / YB.scarpW(z);
   const nb = fbm(x / 230 + 4, z / 230, 2, 4306) + 0.3 * n; // (hangers in long belts along the steep ground, broken here and there)
-  let w = smoothstep(0.24, 0.36, sl + 0.08 * n) * smoothstep(-0.3, -0.08, nb) * (1 - smoothstep(0.3, 0.6, YB.southing(x, z) + 0.15 * n)) * (x > yarnRiverX(z) + 60 ? 1 : 0); // (on the scarp's face and the coombes' north-facing sides: the sunny sides open turf)
+  let w = smoothstep(0.24, 0.36, sl + 0.08 * n) * smoothstep(-0.3, -0.08, nb) * (1 - smoothstep(0.3, 0.6, YB.southing(x, z) + 0.15 * n)) * (Math.abs(x - yarnRiverX(z)) > 60 ? 1 : 0); // (on the scarp's face, the west side's steep flanks and the coombes' north-facing sides: the sunny sides open turf)
   w = Math.max(w, smoothstep(0.5, 0.58, fbm(x / 90 + 9, z / 90, 2, 4302)) * smoothstep(1.05, 1.3, u) * 0.9); // (a copse on the downs)
+  w = Math.max(w, smoothstep(0.47, 0.57, fbm(x / 110 + 3, z / 110, 2, 4312)) * (x < yarnRiverX(z) - 90 ? 1 : 0) * 0.9); // (and on the west side's hills)
   const rd = Math.abs(x - yarnRiverX(z)); w = Math.max(w, (1 - smoothstep(10, 24, rd)) * smoothstep(0.05, 0.3, fbm(x / 50, z / 50, 2, 4303)) * 0.8); // (alder and willow by the river, in clumps)
   w = Math.max(w, (1 - smoothstep(5, 13, YB.brookD(x, z))) * smoothstep(0.0, 0.3, fbm(x / 36 + 5, z / 36, 2, 4311)) * 0.75); // (and along the brooks)
   { const jn = 14 * fbm(x / 40 + 3, z / 40, 2, 4309); if (yarnCourt(x, z, 40 + jn) || Math.abs(z - YB.coombe.axis(x)) < YB.coombe.half(x) * 1.35 + jn && x < 200 + jn) w = 0; } // (the coombe and the fair's ground open, their edges ragged)
@@ -10739,8 +10808,8 @@ function yarnTrodden(x, z) {
 YB.trough = { x: YB.dX(3) + 16, z: 3 }; // (at the bank's inner foot, fed by a spout let through its face)
 
 LANDS.yarnbury = {
-  id: 'yarnbury', name: 'Yarnbury', origin: YB.origin, R: 450, C: 4, RS: 1800, CS: 24, music: 'wild', nearAt: [-40, 10], nearR: 260,
-  base: yarnBase, earth: yarnEarth, tint: yarnTint,
+  id: 'yarnbury', name: 'Yarnbury', origin: YB.origin, R: 450, C: 4, RS: 2600, CS: 24, music: 'wild', nearAt: [-40, 10], nearR: 260,
+  base: yarnBase, earth: yarnEarth, tint: yarnTint, farMat: yarnFarMat, farTint: { tScree: [1.1, 1.0, 0.84], tRock: [1.06, 0.97, 0.86] }, open: 2.0, // (a clear day in the hills: the range stands out)
   waters: [YB.river, YB.carrier, ...YB.brooks, ...YB.ponds],
   ways: YB.ways,
   bare: (x, z, h, sl) => { const t = yarnTrodden(x, z); let b = t > 0.5 ? smoothstep(0.5, 0.95, t) * 0.75 : 0;
@@ -10959,6 +11028,22 @@ function yarnPlants(L, fl, cols) {
   const tree = (kind, x, z, s) => { const h = H(x, z); fl[kind].push([x, h - 0.15, z, s]); const def = WILD_KINDS[kind]; if (def[4]) cols.push({ x0: x - 0.35, z0: z - 0.35, x1: x + 0.35, z1: z + 0.35, y0: h - 1, y1: h + def[4] * s }); };
   const blocked = (x, z, r) => { const k = L.at(clamp(Math.round((x + R) / L.C), 0, L.N - 1), clamp(Math.round((z + R) / L.C), 0, L.N - 1)); if (L.rD[k] < L.rW[k] + r * 0.5 + 0.6 || L.best[k] < r) return true; for (const c of cols) if (x > c.x0 - r && x < c.x1 + r && z > c.z0 - r && z < c.z1 + r) return true; return false; };
   const colHash = new SHash(16); for (const c of cols) colHash.add(c, [c.x0, c.z0, c.x1, c.z1]);
+  // tors: rock breaking through at the brows of the upper hill, the first of the mountains. Those seen from the fair, the start and the way in
+  // (over the woods) are chosen first and made biggest, so the hill shows its rock from the valley
+  const tors = [], torNear = (x, z) => tors.some(([tx, tz, r]) => Math.hypot(x - tx, z - tz) < r);
+  { const ro = new RNG(5931), cand = [], eyes = [[-10, 0], [-56, -129], [-180, -60]].map(([x, z]) => [x, z, H(x, z) + 1.7]);
+    const seen = (x, z, h) => eyes.some(([ex, ez, ey]) => { for (let k = 1; k < 60; k++) { const t = k / 60; const px = ex + (x - ex) * t, pz = ez + (z - ez) * t; if (H(px, pz) + (t < 0.93 && yarnWood(px, pz) > 0.3 ? 16 : 0) > ey + (h + 5 - ey) * t) return false; } return true; }); // (over the ground and the woods)
+    for (let z = -330; z <= 330; z += 12) for (let x = 220; x <= 436; x += 12) { const h = H(x, z), sl = Math.hypot(H(x + 6, z) - H(x - 6, z), H(x, z + 6) - H(x, z - 6)) / 12, n = fbm(x / 140, z / 140, 2, 4340);
+      if (h > 95 && sl > 0.25 && sl < 0.75 && n > -0.1 && YB.calm(x, z) > 0.95 && yarnWood(x, z) < 0.2 && !blocked(x, z, 16)) { const v = seen(x, z, h); cand.push([sl + n + (v ? 2 : 0), x, z, v]); } }
+    cand.sort((a, b) => b[0] - a[0]); const got = [];
+    for (const [, x, z, v] of cand) { if (got.length >= 8) break; if (got.some(([gx, gz]) => Math.hypot(x - gx, z - gz) < 80)) continue; got.push([x, z]);
+      const gx = H(x + 3, z) - H(x - 3, z), gz = H(x, z + 3) - H(x, z - 3), gl = Math.hypot(gx, gz) || 1, dx = -gx / gl, dz = -gz / gl;
+      const put = (bx, bz, s, y) => { const h = y ?? H(bx, bz); boulder(L.gb, 'boulder', bx, h, bz, s, ro); const c = { x0: bx - s * 1.1, z0: bz - s * 1.1, x1: bx + s * 1.1, z1: bz + s * 1.1, y0: h - s, y1: h + s * 0.7 }; cols.push(c); colHash.add(c, [c.x0, c.z0, c.x1, c.z1]); };
+      const s0 = v ? ro.range(6.5, 8.5) : ro.range(4, 6), y0 = H(x, z); put(x, z, s0); tors.push([x, z, 3.4 * s0]); // (the tor: a big block, a second leaning on it, two slabs stacked on top; no wood closes round it)
+      const a1 = ro.range(0, 6.283), s1 = s0 * ro.range(0.6, 0.8); put(x + Math.cos(a1) * s0 * 0.9, z + Math.sin(a1) * s0 * 0.9, s1);
+      put(x + ro.range(-0.12, 0.12) * s0, z + ro.range(-0.12, 0.12) * s0, s0 * ro.range(0.7, 0.8), y0 + s0 * 0.45); put(x + ro.range(-0.15, 0.15) * s0, z + ro.range(-0.15, 0.15) * s0, s0 * ro.range(0.45, 0.55), y0 + s0 * 0.85);
+      for (let k = 0, n = ro.int(3, 6); k < n; k++) { const a = ro.range(0, 6.283), r = ro.range(1.4, 2.6) * s0; put(x + Math.cos(a) * r, z + Math.sin(a) * r, ro.range(0.25, 0.45) * s0); }
+      for (let k = 0, n = ro.int(6, 12); k < n; k++) { const t = ro.range(1.5, 4) * s0, w = ro.range(-1.2, 1.2) * s0; put(x + dx * t - dz * w, z + dz * t + dx * w, ro.range(0.4, 1.2)); } } } // (and the clitter fallen from it, downhill)
   const near = (x, z, r) => { for (const c of colHash.query(x - r, z - r, x + r, z + r)) if (x > c.x0 - r && x < c.x1 + r && z > c.z0 - r && z < c.z1 + r) return true; return false; };
   const fieldAt = (x, z) => false; // (the strips are drapes: their crops stand in the texture)
   const dryFace = (k, h) => L.rI[k] >= 0 && L.waters[L.rI[k]].raised && h < L.rL[k] - 1.2; // (the faces of the carrier's bank are dry turf: no reeds or rushes up them)
@@ -10971,8 +11056,8 @@ function yarnPlants(L, fl, cols) {
     if (wet < 4 && rng.chance(0.7)) { fl.reeds.push([px, H(px, pz) - 0.1, pz, rng.range(0.8, 1.2)]); continue; }
     if (rng.chance(0.2 * smoothstep(0.35, 0.65, YB.oldCh(px, pz)))) { fl.reeds.push([px, H(px, pz) - 0.1, pz, rng.range(0.6, 0.9)]); continue; } // (rushes in the old channels)
     const w = yarnWood(px, pz);
-    if (w > 0.2 && rng.chance(lerp(0.5, 0.95, smoothstep(0.45, 0.85, w)) * w) && L.best[k] > 4 && !near(px, pz, 3)) { // (the canopy closed in the woods' hearts, thinning to their edges)
-      const s = (px - YB.scarpFoot(pz)) / YB.scarpW(pz); tree(s > 0.18 && s < 1 ? rng.pick(['beech', 'beech', 'oak0', 'oak1', 'oak2']) : wet < 26 ? rng.pick(['willow', 'oak2', 'willow']) : rng.pick(['oak0', 'oak1', 'oak2', 'beech']), px, pz, rng.range(0.75, 1.1)); continue; }
+    if (w > 0.2 && rng.chance(lerp(0.5, 0.95, smoothstep(0.45, 0.85, w)) * w) && L.best[k] > 4 && !near(px, pz, 3) && !torNear(px, pz)) { // (the canopy closed in the woods' hearts, thinning to their edges)
+      const s = (px - YB.scarpFoot(pz)) / YB.scarpW(pz); tree(rng.chance(0.85 * smoothstep(68, 105, h + 22 * fbm(px / 120, pz / 120, 2, 4322))) ? 'pine' : s > 0.18 && s < 1 ? rng.pick(['beech', 'beech', 'oak0', 'oak1', 'oak2']) : wet < 26 ? rng.pick(['willow', 'oak2', 'willow']) : rng.pick(['oak0', 'oak1', 'oak2', 'beech']), px, pz, rng.range(0.75, 1.1)); continue; }
     if (w > 0.2 && rng.chance(0.25 * w)) { fl[rng.chance(0.5) ? 'bush' : 'fern'].push([px, H(px, pz) - 0.1, pz, rng.range(0.7, 1.1)]); continue; }
     if (w > 0.03 && w <= 0.2 && rng.chance(0.45 * w) && L.best[k] > 3 && !near(px, pz, 2.5)) { if (rng.chance(0.3)) tree(rng.pick(['beech', 'oak1', 'thorn']), px, pz, rng.range(0.6, 0.95)); else fl[rng.chance(0.5) ? 'thorn' : 'bush'].push([px, H(px, pz) - 0.1, pz, rng.range(0.6, 1.0)]); continue; } // (scrub and an outlying tree or two at a wood's edge)
   }
@@ -11020,6 +11105,14 @@ function yarnPlants(L, fl, cols) {
     else { const p = 0.1 + 0.25 * smoothstep(-0.1, 0.4, drift); if (rng.chance(p)) pick = rng.chance(0.12) ? 'flowers' + rng.int(0, 3) : rng.chance(0.25) ? 'tgrass' : 'tufts'; }
     if (pick) fl[pick].push([px, L.heightAt(px, pz) - 0.04, pz, s]);
   }
+  // pines dotted through the range's lower woods out over the coarse ground, where the tint alone read as a stain: the belt shows as trees
+  { const { NS, HS, CS, RS } = L, hm = (x, z) => { const fx = (x + RS) / CS, fz = (z + RS) / CS, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j; if (i < 0 || j < 0 || i >= NS - 1 || j >= NS - 1) return null;
+      const a = HS[j * NS + i], b = HS[j * NS + i + 1], c = HS[(j + 1) * NS + i], d = HS[(j + 1) * NS + i + 1]; return u > v ? a + u * (b - a) + v * (d - b) : a + v * (c - a) + u * (d - c); }; // (the coarse ground's own triangles)
+    const rp = new RNG(5911);
+    for (let z = -RS + 40; z < RS - 40; z += 22) for (let x = -RS + 40; x < RS - 40; x += 22) { if (Math.max(Math.abs(x), Math.abs(z)) < R + 40) continue;
+      const px = x + rp.range(-9, 9), pz = z + rp.range(-9, 9), m = YB.rangeM(px, pz); if (m < 0.3) continue; const h = hm(px, pz), h1 = hm(px + 11, pz), h2 = hm(px, pz + 11); if (h == null || h1 == null || h2 == null) continue;
+      const sl = Math.hypot(h1 - h, h2 - h) / 11, fw = smoothstep(-0.2, 0.2, fbm(px / 320 + 2, pz / 320, 2, 4321)) * smoothstep(0.1, 0.3, sl) * smoothstep(60, 110, h) * (1 - smoothstep(215, 285, h)); // (the same belt as the tint)
+      if (sl < 0.95 && rp.chance(0.75 * fw)) fl.pine.push([px, h - 0.8, pz, rp.range(0.95, 1.45)]); } }
 }
 
 /* =====================================================================
