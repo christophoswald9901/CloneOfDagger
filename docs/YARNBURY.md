@@ -398,7 +398,7 @@ The land round the fair is rebuilt as hill country under a mountain range. The f
 - **West of the river** (`YB.westLand`): hills 40–100 m above the river, of different heights, cut by two sets of side valleys (`YB.vale`, `YB.vale2`), with a spur in the south that closes the view down the valley, and uplands beyond 800 m.
 - **East of the river** (`YB.eastLand`): the scarp as before, then the hill going on up from its brow as the first of the mountains.
 - **The range** (`YB.rangeM`, `YB.rangeH`): mountains east and north-east, rising from about 380 m east of the fair to 460 m (up to 640 m), with ridges, spurs and peaks. The coarse ground (now out to 2.6 km) gives them scree with a ragged lower edge, bare rock on the steepest faces and pale tops (`yarnFarMat`, `farTint`), and a belt of pines from about 85 to 250 m, both as a tint and as trees.
-- **Tors:** eight on the upper hill's brows, stacked blocks up to about 10 m high with fallen stones below. They are put where the valley sees them over the woods, and the woods keep back from them.
+- **Tors:** up to eight on the upper hill's brows, stacked blocks up to about 10 m high with fallen stones below. They are put where the start and the way in see them over the woods, off villages, farms, fields and ways, and the woods keep back from them. (From inside the fair the upper hill cannot be seen: the fair lies in its coombe.)
 - **Woods:** hangers on both sides of the valley, copses on the west hills, and pine in the woods from about 70–105 m up.
 - **Villages and farms:** moved onto gentler shoulders of the hills (`YB.shelves`), about 3.5° under their houses: Stanhollow on a terrace 7–13 m above the river, Fernby by the river to the south, Holley on the hill, the valley farm north of the road.
 - **Ways:** Fernby's lane goes down from the south hump to the floor, along the hills' foot, over the south brook by a ford and on to Fernby. The valley farm's lane is shorter. `tools/landwalk.py` walks the new legs.
@@ -424,7 +424,51 @@ Two critics (authenticity of the landforms; style and readability) judged 18 vie
 |---|---|---|
 | 1 | 6 | 6 |
 | 2 | 7 | 7 |
-ROUNDS_TBD
+| 3 | 7 | 7.5 |
+| 4 | 7 (provisional) | 7.5 (provisional) |
+| 5 | not yet judged | not yet judged |
+
+**Round 3** (both critics): the range read as a flat grey cut-out from the ground; a hard line where the grass met the scree; ribs ("combing") down the hill's face south of the fair; the river straight to the south; the far north a plain at one level; a lone field; boulders by the farm and the track; a comb of pines along the skyline; stippled woods in the middle distance; the haze reversing the depth.
+
+**Changed for round 4:**
+- Beyond the near land the light turns to come from the south-south-east (`LAND_FAR_LIGHT` in `landShade`), so the range's west faces have light and shade.
+- The haze is bluer with distance (600–2600 m), thins less with height, and its colour depends less on the ground's.
+- The cloud deck is drawn in the opaque pass with alpha blending. three.js drew it after the ground, so tops above it showed white streaks through it.
+- Scree follows the ground's curvature (higher on ridges, lower in hollows), with feathered tints on both sides of its edge (`farTintAt`, per corner of the coarse ground).
+- The range's pines grow in clumps and keep off the crests. The woods' tint far off is clumped too.
+- The river loops (±40 m) beyond 220–380 m south. The valley floor climbs from 12 m to 34 m over 1.35 km north.
+- Low bars and swales up to 2.6 m on the floor by the fair, away from the meads, the bank, the start and the old loop (`YB.swale`).
+- Tors are kept off villages, farms, fields and ways. Fernby's fields moved to where Fernby now stands. The north-east arm of the range varies in height and tapers out over a longer distance.
+- Slope mix: under 2° 13%, 2–5° 12%, 5–11° 23%, 11–20° 31%, 20–30° 17%, over 30° 4%.
+
+**Round 4 could not be scored properly.** Its renders came out at 500×133, not 1568×713. landwalk boots Chrome at 360×220 and leaves it running on its CDP port, and landshot reused that browser. Both critics kept their round-3 scores until full-size renders exist. Run landwalk on a CDP port of its own, and stop its browser before rendering.
+
+What they still saw:
+- the floor by the fair reads as a level rectangle with straight edges: its north edge runs east–west at z ≈ −150, and one bar is a straight north–south ridge at x ≈ −200;
+- the starburst of ribs south of the fair (overview, air_sw), now the most visible flaw;
+- flat tops in the west (rim_w, downs_w);
+- a pale band of haze over the low ridges under the range (fernby_n, fernby_ne);
+- the river's loops are too small to read at map scale.
+
+**Round 5, in progress (not yet rendered for the critics).** The "combing" was found and fixed at its source, in `YB.carve`:
+- **The cause.** Each valley was cut where its stretches cut lowest. Where a floor rose or deepened, the end of each stretch undercut the stretch beside it, so the coombes' floors and sides and the dry valleys climbed in steps every 8 m (coombes, gullies) or 16 m (dry valleys). Seen from afar, these read as a comb of ribs, a starburst in perspective.
+- **Now:**
+  - Each valley cuts as its nearest stretch does, blended over the stretches within a few metres of as near.
+  - Each stretch's floor and depth are carried on along its own line a little past its ends (its floor's half-width plus 8 m).
+  - The coombes' floors ease up from the mouth: the first 30% of the rise is a cubic, because t^1.25 alone bent sharply where it started and left a knob.
+- **What is left.** A hillshade lit like the game shows the ribs and stripes gone. A few sharp creases remain where valleys meet.
+- **Checks on this build:**
+  - landwalk: all 14 legs pass;
+  - bridges and the ford: unchanged;
+  - the arc's ends: unchanged;
+  - check.py: exit 0 and clean when run alone. Run beside landwalk, it logged "render failed once" seven times.
+
+**Still to do in round 5:**
+- render all 18 views at full size;
+- the floor's straight edges: bend the bars along the river's loops, round the level ground's corners, and curve the line at |z| 130–190 where the level ground meets the foot slope (`YB.floorRise`'s `m`) west of the fair. The arc's ends, the meads and the start must stay where they are;
+- the west tops;
+- the pale band of haze;
+- then the critics' fifth and last round.
 
 ## Not done yet
 - Putting it into the main map. The world would adapt round it: the rivers would meet its river and carrier at its edge, and the roads would join its ways. Ask the user first.

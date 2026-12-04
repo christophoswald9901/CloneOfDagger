@@ -137,9 +137,9 @@ function smoothLine(P, step = 4) {
 }
 
 // the whole land as an area of its own
-// a land's haze (src/03_wild.js FAR_FOG) is even in colour (lifting the sunlit faces of a far range towards white drew them as streaks), and thins
+// a land's haze (src/03_wild.js FAR_FOG) is nearly even in colour, and thins
 // with height from just above the valleys, so a range kilometres off keeps its shape and stands on the skyline as Aldhaven's mountains do
-const LAND_FOG_C = 'clamp(0.84 + 0.22 * dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11)), 0.86, 1.0)', LAND_FOG = FAR_FOG.replace('clamp(0.72 + 0.5 * dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11)), 0.8, 1.12)', LAND_FOG_C).replace('smoothstep(140.0, 460.0, vWy)', 'smoothstep(60.0, 420.0, vWy)').replace('mix(1.0, 0.6, hiK)', 'mix(1.0, 0.5, hiK)');
+const LAND_FOG_C = 'clamp(0.78 + 0.36 * dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11)), 0.82, 1.04)', LAND_FOG = FAR_FOG.replace('clamp(0.72 + 0.5 * dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11)), 0.8, 1.12)', LAND_FOG_C).replace('smoothstep(140.0, 460.0, vWy)', 'smoothstep(60.0, 420.0, vWy)').replace('mix(1.0, 0.6, hiK)', 'mix(1.0, 0.5, hiK)').replace('smoothstep(1500.0, 6000.0, vFogDepth)', 'smoothstep(600.0, 2600.0, vFogDepth)'); // (keeping a little of the light and shade it covers, and high ground turning blue-grey with distance from 600 m, so a range reads as far)
 function buildLand(id) {
   const D = LANDS[id], t0 = performance.now(), [OX, OZ] = D.origin;
   const area = newArea('land'); area.landId = id; area.name = D.name; area.floorY = 0; area.music = D.music || 'wild'; area.open = D.open ?? 1.55; area.bbs = []; area.waterMat = true;
@@ -209,6 +209,12 @@ function buildLand(id) {
 }
 // the ground itself: the fine square in tiles (grass, bare earth on the steep faces by the ways and on banks, mud along the water), the
 // coarse ground round it, an apron under the fine square's edge so no crack shows between them, and the sea where the land falls below it
+// the far ground's light: out beyond the walkable square it turns from the game's low east-south-east sun (TERRAIN_LIGHT) to the late morning's,
+// higher in the south-south-east. Seen from the valley a range's west faces all turned from the low eastern sun into one even shade (a flat
+// grey cut-out); under the southern sun the spurs running down from it show a lit south flank and a shaded north one
+const LAND_FAR_LIGHT = v3norm([0.35, 0.62, 0.7]);
+function landShade(n, w) { const L = w > 0 ? v3norm([lerp(TERRAIN_LIGHT[0], LAND_FAR_LIGHT[0], w), lerp(TERRAIN_LIGHT[1], LAND_FAR_LIGHT[1], w), lerp(TERRAIN_LIGHT[2], LAND_FAR_LIGHT[2], w)]) : TERRAIN_LIGHT;
+  const d = Math.max(0, v3dot(n, L)), k = 0.52 + 0.88 * d; return [k * lerp(0.78, 1.2, d), k * lerp(0.86, 1.0, d), k * lerp(1.12, 0.72, d)]; } // (as terrainShade: warm in the light, cool in the shade)
 function landMeshes(L, mats, root) {
   const { D, N, H, C, R, at, rD, rW, best } = L;
   const col = new Float32Array(N * N * 3), qE = new Float32Array(N * N), qW = new Float32Array(N * N);
@@ -252,14 +258,14 @@ function landMeshes(L, mats, root) {
   // the coarse ground: every square that lies outside the fine one (it tucks a little under it), coloured as the land would be there
   // (D.farMat, if given, picks each square's ground as the city's terrain does, src/04_city.js matOf: scree above the trees, rock where it is sheer;
   //  those are coloured by the light alone, their texture carrying their own colour)
-  { const { NS, HS, XS, CS, RS } = L, G = {}, cs = new Float32Array(NS * NS * 3), cl = new Float32Array(NS * NS * 3), hs = (i, j) => HS[clamp(j, 0, NS - 1) * NS + clamp(i, 0, NS - 1)];
-    for (let j = 0; j < NS; j++) for (let i = 0; i < NS; i++) { const k = j * NS + i, x = XS(i), z = XS(j), h = HS[k], gx = (hs(i + 1, j) - hs(i - 1, j)) / (2 * CS), gz = (hs(i, j + 1) - hs(i, j - 1)) / (2 * CS), n = v3norm([-gx * 2.4, 1, -gz * 2.4]), sh = terrainShade(n), t = D.tint(x, z, h, n, { lush: 0, sl: Math.hypot(gx, gz), far: true });
+  { const { NS, HS, XS, CS, RS } = L, G = {}, cs = new Float32Array(NS * NS * 3), cl = new Float32Array(NS * NS * 3), hs = (i, j) => HS[clamp(j, 0, NS - 1) * NS + clamp(i, 0, NS - 1)], lap = (i, j) => hs(i - 1, j) + hs(i + 1, j) + hs(i, j - 1) + hs(i, j + 1) - 4 * hs(i, j), ONE3 = [1, 1, 1];
+    for (let j = 0; j < NS; j++) for (let i = 0; i < NS; i++) { const k = j * NS + i, x = XS(i), z = XS(j), h = HS[k], gx = (hs(i + 1, j) - hs(i - 1, j)) / (2 * CS), gz = (hs(i, j + 1) - hs(i, j - 1)) / (2 * CS), n = v3norm([-gx * 2.4, 1, -gz * 2.4]), sh = landShade(n, smoothstep(R + 50, R + 600, Math.max(Math.abs(x), Math.abs(z)))), t = D.tint(x, z, h, n, { lush: 0, sl: Math.hypot(gx, gz), far: true });
       cs[k * 3] = sh[0] * t[0]; cs[k * 3 + 1] = sh[1] * t[1]; cs[k * 3 + 2] = sh[2] * t[2]; cl[k * 3] = sh[0]; cl[k * 3 + 1] = sh[1]; cl[k * 3 + 2] = sh[2]; }
     for (let j = 0; j < NS - 1; j++) for (let i = 0; i < NS - 1; i++) { const x0 = XS(i), z0 = XS(j); if (x0 >= -R + CS * 0.5 && x0 + CS <= R - CS * 0.5 && z0 >= -R + CS * 0.5 && z0 + CS <= R - CS * 0.5) continue;
       const ks = [j * NS + i, j * NS + i + 1, (j + 1) * NS + i, (j + 1) * NS + i + 1]; if (Math.max(...ks.map(k => HS[k])) < SEA - 3) continue;
-      const sl = Math.hypot(HS[ks[1]] - HS[ks[0]] + HS[ks[3]] - HS[ks[2]], HS[ks[2]] - HS[ks[0]] + HS[ks[3]] - HS[ks[1]]) / (2 * CS), key = D.farMat ? D.farMat(x0 + CS / 2, z0 + CS / 2, (HS[ks[0]] + HS[ks[3]]) / 2, sl) : 'tGrass';
+      const sl = Math.hypot(HS[ks[1]] - HS[ks[0]] + HS[ks[3]] - HS[ks[2]], HS[ks[2]] - HS[ks[0]] + HS[ks[3]] - HS[ks[1]]) / (2 * CS), cv = (lap(i, j) + lap(i + 1, j) + lap(i, j + 1) + lap(i + 1, j + 1)) / 4, key = D.farMat ? D.farMat(x0 + CS / 2, z0 + CS / 2, (HS[ks[0]] + HS[ks[3]]) / 2, sl, cv) : 'tGrass'; // (cv: how hollow the ground lies across, a gully > 0, a spur < 0)
       const g = G[key] || (G[key] = { p: [], u: [], c: [], i: [] }), base = g.p.length / 3, C3 = key === 'tGrass' ? cs : cl, ft = (D.farTint && D.farTint[key]) || [1, 1, 1], steep = key === 'tRock', alongZ = Math.abs(HS[ks[1]] - HS[ks[0]] + HS[ks[3]] - HS[ks[2]]) > Math.abs(HS[ks[2]] - HS[ks[0]] + HS[ks[3]] - HS[ks[1]]);
-      for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const k = (j + dj) * NS + i + di, x = XS(i + di), z = XS(j + dj), inner = Math.max(Math.abs(x), Math.abs(z)) < R; g.p.push(x, HS[k] - (inner ? 2.5 : 0), z); g.u.push(steep ? (alongZ ? z : x) / 6 : x / 5, steep ? HS[k] / 6 : z / 5); g.c.push(C3[k * 3] * ft[0], C3[k * 3 + 1] * ft[1], C3[k * 3 + 2] * ft[2]); }
+      for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const k = (j + dj) * NS + i + di, x = XS(i + di), z = XS(j + dj), inner = Math.max(Math.abs(x), Math.abs(z)) < R; g.p.push(x, HS[k] - (inner ? 2.5 : 0), z); g.u.push(steep ? (alongZ ? z : x) / 6 : x / 5, steep ? HS[k] / 6 : z / 5); const tv = D.farTintAt && D.farTintAt(key, x, z, HS[k], sl, cv) || ONE3; g.c.push(C3[k * 3] * ft[0] * tv[0], C3[k * 3 + 1] * ft[1] * tv[1], C3[k * 3 + 2] * ft[2] * tv[2]); } // (farTintAt: a tint at each corner, to feather one ground into the next)
       g.i.push(base, base + 3, base + 1, base, base + 2, base + 3); }
     for (const [k, g] of Object.entries(G)) root.add(groupMesh(g, mats[k] || mats.tGrass)); }
   // the sea, wherever the land goes under it
