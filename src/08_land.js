@@ -137,16 +137,27 @@ function smoothLine(P, step = 4) {
 }
 
 // the whole land as an area of its own
+// a land's haze (src/03_wild.js FAR_FOG) is nearly even in colour and grows with distance alone, keeping up to 30% of the ground's own light
+// and shade far off; high ground turns blue-grey with distance, so a range kilometres off reads as far. (It no longer thins with height: thinned so,
+// the low slopes under the range hazed more than the range behind them, a pale band reversing the depth. The land's air is clearer instead, open: 3)
+const LAND_FOG_C = 'clamp(0.78 + 0.36 * dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11)), 0.82, 1.04)', LAND_FOG = FAR_FOG.replace('clamp(0.72 + 0.5 * dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11)), 0.8, 1.12)', LAND_FOG_C).replace('smoothstep(140.0, 460.0, vWy)', 'smoothstep(60.0, 420.0, vWy)').replace('mix(1.0, 0.6, hiK)', '1.0').replace('1.0 - 0.15 * farK', '1.0 - 0.3 * farK').replace('smoothstep(1500.0, 6000.0, vFogDepth)', 'smoothstep(600.0, 2600.0, vFogDepth)');
 function buildLand(id) {
   const D = LANDS[id], t0 = performance.now(), [OX, OZ] = D.origin;
-  const area = newArea('land'); area.landId = id; area.name = D.name; area.floorY = 0; area.music = D.music || 'wild'; area.open = 1.55; area.bbs = []; area.waterMat = true;
+  const area = newArea('land'); area.landId = id; area.name = D.name; area.floorY = 0; area.music = D.music || 'wild'; area.open = D.open ?? 1.55; area.bbs = []; area.waterMat = true;
   const mats = worldMats(area, CITY_MATS);
   // the sea keeps some colour to the horizon, as it does from the city (src/04_city.js)
   mats.wSea.onBeforeCompile = mats.water.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', '#ifdef USE_FOG\n gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * vec3(0.9, 0.9, 1.0), smoothstep(60.0, 800.0, vFogDepth) * 0.55);\n float fogFactor = smoothstep(fogNear, fogFar, vFogDepth * 0.55);\n gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * vec3(0.84, 0.9, 0.96), fogFactor);\n#endif'); };
+  // everything else takes the open country's far haze (src/03_wild.js FAR_FOG, as its trees already do): it keeps a little of the light and
+  // shade of what it covers, and ground high above the valleys keeps its shape through it, so a range far off stands on the skyline
+  for (const [k, m] of Object.entries(mats)) { if (k === 'water' || k === 'wSea' || !m.fog) continue;
+    m.onBeforeCompile = sh => { sh.vertexShader = 'varying float vWy;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWy = (modelMatrix * vec4(transformed, 1.0)).y;');
+      sh.fragmentShader = '#define FAR_HIGH\nvarying float vWy;\n' + sh.fragmentShader.replace('#include <fog_fragment>', LAND_FOG); };
+    m.customProgramCacheKey = () => 'landFar'; }
   const winA = new THREE.MeshBasicMaterial({ map: TEX.winDay, vertexColors: true }), winB = new THREE.MeshBasicMaterial({ map: TEX.winDay, vertexColors: true }), lantern = new THREE.MeshBasicMaterial({ map: TEX.lantern, vertexColors: true });
   mats.winA = winA; mats.winB = winB; mats.lantern = lantern;
   area.special = { winA, winB, lantern, glowMat: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }) };
   addSky(area);
+  { const m = area.sky.cloudMat; m.transparent = false; m.blending = THREE.CustomBlending; m.blendSrc = THREE.SrcAlphaFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; } // the cloud deck is sky here: drawn before the ground (in the opaque pass, still blended), so a range's tops above it are not seen through it as white streaks
   const L = landGround(D); area.land = L; L.area = area; L.origin = D.origin;
   area.heightAt = (x, z) => L.local(x - OX, z - OZ); L.heightAt = (x, z) => L.local(x, z);
   const root = new THREE.Group(); root.position.set(OX, 0, OZ); root.matrixAutoUpdate = false; root.updateMatrix(); area.scene.add(root); area.root = root;
@@ -183,6 +194,12 @@ function buildLand(id) {
     for (const p of list) { p[0] += OX; p[2] += OZ; }
     if (small) { const cells = new Map(); for (const p of list) { const ck = Math.floor(p[0] / 64) * 100003 + Math.floor(p[2] / 64); let l = cells.get(ck); if (!l) cells.set(ck, l = []); l.push(p); } area.smallCells.set(k, cells); }
     else pool.set([list]); }
+  // trees far off sink into the haze darker than the ground about them, a dark blue-green, not lighter (the open country's haze lifts bright
+  // texels towards white, which on a wood's sunlit leaves 400 m off reads as glitter)
+  for (const p of Object.values(area.pools)) if (p.mat.customProgramCacheKey() === 'wildBillboard') { const prev = p.mat.onBeforeCompile;
+    p.mat.onBeforeCompile = sh => { prev(sh); sh.vertexShader = 'varying float vWy;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef USE_INSTANCING\n vWy = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).y;\n#else\n vWy = (modelMatrix * vec4(transformed, 1.0)).y;\n#endif');
+      sh.fragmentShader = '#define FAR_HIGH\nvarying float vWy;\n' + sh.fragmentShader.replace(FAR_FOG, LAND_FOG.replace(LAND_FOG_C, 'mix(' + 'clamp(0.64 + 0.3 * dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11)), 0.72, 0.9)' + ', ' + LAND_FOG_C + ', smoothstep(250.0, 800.0, vFogDepth))')); }; // (from 250 m to 800 m off their haze turns to the ground's, so a far wood fades with its slope and no tree stands out of it as a dark speck)
+    p.mat.customProgramCacheKey = () => 'wildBillboardLand'; }
   if (D.sprites) for (const s of D.sprites(L)) new SpriteBatch(area, s.tex, s.w, s.h, s.at.map(([x, y, z, sc]) => [x + OX, y, z + OZ, sc]));
   area.update = dt => landUpdate(area, dt);
   area.footing = (p, ox, oz) => landFooting(area, p, ox, oz);
@@ -193,6 +210,12 @@ function buildLand(id) {
 }
 // the ground itself: the fine square in tiles (grass, bare earth on the steep faces by the ways and on banks, mud along the water), the
 // coarse ground round it, an apron under the fine square's edge so no crack shows between them, and the sea where the land falls below it
+// the far ground's light: out beyond the walkable square it turns from the game's low east-south-east sun (TERRAIN_LIGHT) to the late morning's,
+// higher in the south-south-east. Seen from the valley a range's west faces all turned from the low eastern sun into one even shade (a flat
+// grey cut-out); under the southern sun the spurs running down from it show a lit south flank and a shaded north one
+const LAND_FAR_LIGHT = v3norm([0.35, 0.62, 0.7]);
+function landShade(n, w) { const L = w > 0 ? v3norm([lerp(TERRAIN_LIGHT[0], LAND_FAR_LIGHT[0], w), lerp(TERRAIN_LIGHT[1], LAND_FAR_LIGHT[1], w), lerp(TERRAIN_LIGHT[2], LAND_FAR_LIGHT[2], w)]) : TERRAIN_LIGHT;
+  const d = Math.max(0, v3dot(n, L)), k = 0.52 + 0.88 * d; return [k * lerp(0.78, 1.2, d), k * lerp(0.86, 1.0, d), k * lerp(1.12, 0.72, d)]; } // (as terrainShade: warm in the light, cool in the shade)
 function landMeshes(L, mats, root) {
   const { D, N, H, C, R, at, rD, rW, best } = L;
   const col = new Float32Array(N * N * 3), qE = new Float32Array(N * N), qW = new Float32Array(N * N);
@@ -234,14 +257,18 @@ function landMeshes(L, mats, root) {
     for (let q = 0; q < N - 1; q++) { edge(q, 0, q + 1, 0, 0, -1); edge(q, N - 1, q + 1, N - 1, 0, 1); edge(0, q, 0, q + 1, -1, 0); edge(N - 1, q, N - 1, q + 1, 1, 0); }
     root.add(groupMesh(g, mats.tGrass)); }
   // the coarse ground: every square that lies outside the fine one (it tucks a little under it), coloured as the land would be there
-  { const { NS, HS, XS, CS, RS } = L, g = { p: [], u: [], c: [], i: [] }, cs = new Float32Array(NS * NS * 3), hs = (i, j) => HS[clamp(j, 0, NS - 1) * NS + clamp(i, 0, NS - 1)];
-    for (let j = 0; j < NS; j++) for (let i = 0; i < NS; i++) { const k = j * NS + i, x = XS(i), z = XS(j), h = HS[k], gx = (hs(i + 1, j) - hs(i - 1, j)) / (2 * CS), gz = (hs(i, j + 1) - hs(i, j - 1)) / (2 * CS), n = v3norm([-gx * 2.4, 1, -gz * 2.4]), sh = terrainShade(n), t = D.tint(x, z, h, n, { lush: 0, sl: Math.hypot(gx, gz), far: true });
-      cs[k * 3] = sh[0] * t[0]; cs[k * 3 + 1] = sh[1] * t[1]; cs[k * 3 + 2] = sh[2] * t[2]; }
+  // (D.farMat, if given, picks each square's ground as the city's terrain does, src/04_city.js matOf: scree above the trees, rock where it is sheer;
+  //  those are coloured by the light alone, their texture carrying their own colour)
+  { const { NS, HS, XS, CS, RS } = L, G = {}, cs = new Float32Array(NS * NS * 3), cl = new Float32Array(NS * NS * 3), hs = (i, j) => HS[clamp(j, 0, NS - 1) * NS + clamp(i, 0, NS - 1)], lap = (i, j) => hs(i - 1, j) + hs(i + 1, j) + hs(i, j - 1) + hs(i, j + 1) - 4 * hs(i, j), ONE3 = [1, 1, 1];
+    for (let j = 0; j < NS; j++) for (let i = 0; i < NS; i++) { const k = j * NS + i, x = XS(i), z = XS(j), h = HS[k], gx = (hs(i + 1, j) - hs(i - 1, j)) / (2 * CS), gz = (hs(i, j + 1) - hs(i, j - 1)) / (2 * CS), n = v3norm([-gx * 2.4, 1, -gz * 2.4]), sh = landShade(n, smoothstep(R + 50, R + 600, Math.max(Math.abs(x), Math.abs(z)))), t = D.tint(x, z, h, n, { lush: 0, sl: Math.hypot(gx, gz), far: true });
+      cs[k * 3] = sh[0] * t[0]; cs[k * 3 + 1] = sh[1] * t[1]; cs[k * 3 + 2] = sh[2] * t[2]; cl[k * 3] = sh[0]; cl[k * 3 + 1] = sh[1]; cl[k * 3 + 2] = sh[2]; }
     for (let j = 0; j < NS - 1; j++) for (let i = 0; i < NS - 1; i++) { const x0 = XS(i), z0 = XS(j); if (x0 >= -R + CS * 0.5 && x0 + CS <= R - CS * 0.5 && z0 >= -R + CS * 0.5 && z0 + CS <= R - CS * 0.5) continue;
-      const ks = [j * NS + i, j * NS + i + 1, (j + 1) * NS + i, (j + 1) * NS + i + 1]; if (Math.max(...ks.map(k => HS[k])) < SEA - 3) continue; const base = g.p.length / 3;
-      for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const k = (j + dj) * NS + i + di, x = XS(i + di), z = XS(j + dj), inner = Math.max(Math.abs(x), Math.abs(z)) < R; g.p.push(x, HS[k] - (inner ? 2.5 : 0), z); g.u.push(x / 5, z / 5); g.c.push(cs[k * 3], cs[k * 3 + 1], cs[k * 3 + 2]); }
+      const ks = [j * NS + i, j * NS + i + 1, (j + 1) * NS + i, (j + 1) * NS + i + 1]; if (Math.max(...ks.map(k => HS[k])) < SEA - 3) continue;
+      const sl = Math.hypot(HS[ks[1]] - HS[ks[0]] + HS[ks[3]] - HS[ks[2]], HS[ks[2]] - HS[ks[0]] + HS[ks[3]] - HS[ks[1]]) / (2 * CS), cv = (lap(i, j) + lap(i + 1, j) + lap(i, j + 1) + lap(i + 1, j + 1)) / 4, key = D.farMat ? D.farMat(x0 + CS / 2, z0 + CS / 2, (HS[ks[0]] + HS[ks[3]]) / 2, sl, cv) : 'tGrass'; // (cv: how hollow the ground lies across, a gully > 0, a spur < 0)
+      const g = G[key] || (G[key] = { p: [], u: [], c: [], i: [] }), base = g.p.length / 3, C3 = key === 'tGrass' ? cs : cl, ft = (D.farTint && D.farTint[key]) || [1, 1, 1], steep = key === 'tRock', alongZ = Math.abs(HS[ks[1]] - HS[ks[0]] + HS[ks[3]] - HS[ks[2]]) > Math.abs(HS[ks[2]] - HS[ks[0]] + HS[ks[3]] - HS[ks[1]]);
+      for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const k = (j + dj) * NS + i + di, x = XS(i + di), z = XS(j + dj), inner = Math.max(Math.abs(x), Math.abs(z)) < R; g.p.push(x, HS[k] - (inner ? 2.5 : 0), z); g.u.push(steep ? (alongZ ? z : x) / 6 : x / 5, steep ? HS[k] / 6 : z / 5); const tv = D.farTintAt && D.farTintAt(key, x, z, HS[k], sl, cv) || ONE3; g.c.push(C3[k * 3] * ft[0] * tv[0], C3[k * 3 + 1] * ft[1] * tv[1], C3[k * 3 + 2] * ft[2] * tv[2]); } // (farTintAt: a tint at each corner, to feather one ground into the next)
       g.i.push(base, base + 3, base + 1, base, base + 2, base + 3); }
-    root.add(groupMesh(g, mats.tGrass)); }
+    for (const [k, g] of Object.entries(G)) root.add(groupMesh(g, mats[k] || mats.tGrass)); }
   // the sea, wherever the land goes under it
   { const RS = L.RS * 1.25, g = { p: [], u: [], c: [], i: [] }, n = 24, st = 2 * RS / n; // (in squares, the texture repeated over them: one stretched over the whole sea reads as a dark band)
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x0 = -RS + i * st, z0 = -RS + j * st, base = g.p.length / 3; if (Math.max(...[[x0, z0], [x0 + st, z0], [x0, z0 + st], [x0 + st, z0 + st]].map(([x, z]) => D.base(x, z))) < SEA - 0.2 || D.base(x0 + st / 2, z0 + st / 2) < SEA + 6) {
