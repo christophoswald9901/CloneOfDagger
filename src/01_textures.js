@@ -918,15 +918,20 @@ function initTextures() {
 }
 
 /* ------------------------- the menus' cursors ------------------------- */
-// A dagger to point with, and an armoured gauntlet over what can be clicked, after the RPGs of the 1990s: for the title, the panels, the Paused
-// screen and the map (template.html says where; play, drag-to-look and touch keep the system's). Each is a few shapes (rods with round ends,
-// rounded boxes) laid on a 32-pixel grid, lit from the top left in a few tones of steel, brass, leather or garnet, with a dark seam where one
-// plate lies over another, a dark outline and a faint shadow. Sharp screens get the same pixels at twice the size.
+// A quill to point with, and a pointing hand over what can be clicked, like the hands printed in the margins of old books, for the title, the
+// panels, the Paused screen and the map (template.html says where; play, drag-to-look and touch keep the system's). Each is a few shapes (rods
+// with round ends, rounded boxes, a feather's vane) laid on a 32-pixel grid, lit from the top left in a few tones of each stuff, with a dark seam
+// where one piece lies over another, a dark outline and a faint shadow, as cursors were drawn in the role-playing games of the 1990s. Sharp
+// screens get the same pixels at twice the size.
 const CUR_RAMP = {
-  steel: ['#2e2b27', '#55504a', '#827c72', '#b3ad9f', '#dcd6c8', '#fffaf0'],
+  feather: ['#3a3328', '#6a604f', '#9c907a', '#c9bea4', '#e9e1cc', '#fffaf0'],
+  horn: ['#3a2a14', '#6a5028', '#9c7a40', '#c8a462', '#e6cc8e', '#fff0c8'],
+  ink: ['#08080e', '#14141e', '#22222e', '#34344a', '#4a4a66', '#8a8ab0'],
+  skin: ['#3a2216', '#6e4430', '#a86e50', '#d49a76', '#ecc09c', '#fde6cc'],
+  nail: ['#5a3a30', '#8a5a4a', '#c08a78', '#e6b4a0', '#f6d6c6', '#fff2ea'],
+  linen: ['#3a3630', '#6e685e', '#a8a294', '#d6d0c2', '#f2eee4', '#ffffff'],
+  velvet: ['#1c0606', '#3e1010', '#641e1c', '#8a302a', '#ac4a40', '#d07a68'],
   brass: ['#4a3410', '#7a5a22', '#a8823a', '#d4ae58', '#f0d890', '#fff6d0'],
-  leather: ['#24160c', '#3a2616', '#553a22', '#704e30', '#8a6440', '#a88058'],
-  garnet: ['#360a08', '#6a1612', '#a82822', '#d84a3a', '#f08a6a', '#ffe0d0'],
 };
 // signed distance to a shape (below 0 inside), and how far along it
 function curRod(a, b, r1, r2 = r1) {
@@ -940,29 +945,37 @@ function curBox(c, hw, hh, rad, ang) {
     return [Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rad, ly];
   };
 }
+// a feather's vane along the diagonal from a0 to a1, wr wide on the upper right and wl on the lower left at its widest, bowed by bend; and its barbs
+function curVane(a0, a1, wr, wl, bend) {
+  const frame = (x, y) => {
+    const a = (x + y) * Math.SQRT1_2, c = (x - y) * Math.SQRT1_2, t = clamp((a - a0) / (a1 - a0), 0, 1), k = Math.sin(Math.PI * t ** 0.75) ** 0.6;
+    return [a, c - bend * Math.sin(Math.PI * t), wr * k, wl * k];
+  };
+  return {
+    f: (x, y) => { const [a, c, r, l] = frame(x, y); return [Math.max(Math.abs(c - (r - l) / 2) - (r + l) / 2, a0 - a, a - a1), a]; },
+    barbs: (x, y) => { const [a, c] = frame(x, y); return (a * 0.9 + Math.abs(c) * 1.1) % 2.4 < 0.75; },
+  };
+}
 function cursorArt(kind) {
-  const s = Math.SQRT1_2, X = (k) => [16.4 - k * s, 16.4 + k * s]; // (across the dagger at its guard)
-  if (kind === 'arrow') return { hot: [1, 1], parts: [
-    { f: curRod([1.3, 1.3], [5.2, 5.2], 0.55, 2.4), mat: 'steel', ridge: true, seam: false }, // the blade, ridged, to its point
-    { f: curRod([5.2, 5.2], [15.6, 15.6], 2.4), mat: 'steel', ridge: true, seam: false },
-    { f: curRod([17.6, 17.6], [23.2, 23.2], 1.55), mat: 'leather', bev: 1.55, bands: [1.4, 3.2, 5, 6.8] }, // the bound grip
-    { f: curRod(X(-6.2), X(6.2), 1.35), mat: 'brass', bev: 1.35 }, // the guard, with knobs
-    { f: curRod(X(-6.8), X(-6.8), 1.9), mat: 'brass', bev: 1.9 },
-    { f: curRod(X(6.8), X(6.8), 1.9), mat: 'brass', bev: 1.9 },
-    { f: curRod([16.4, 16.4], [16.4, 16.4], 1.25), mat: 'garnet', bev: 1.25, spec: 0.93 },
-    { f: curRod([25, 25], [25, 25], 2.5), mat: 'brass', bev: 2.5 }] }; // the pommel
-  // the gauntlet: laid out upright, finger up, then turned 45° to point up and left with the fingertip at (1.4, 1.4)
-  const r = -Math.PI / 4, ca = Math.cos(r), sa = Math.sin(r), tip = [-2.8, -13.6];
+  if (kind === 'arrow') { const v = curVane(10.5, 38.5, 4.4, 2.6, 1); return { hot: [1, 1], parts: [
+    { f: v.f, mat: 'feather', bev: 1.6, dark: v.barbs }, // the vane
+    { f: curRod([7.6, 7.6], [27.2, 27.2], 0.95, 0.5), mat: 'feather', bev: 1, seam: false, tone: 1 }, // the shaft over it
+    { f: curRod([2.5, 2.5], [7.8, 7.8], 0.95, 1.45), mat: 'horn', bev: 1.45, seam: false }, // the cut barrel
+    { f: curRod([1.3, 1.3], [2.7, 2.7], 0.45, 0.95), mat: 'ink', bev: 0.95, seam: false }] }; } // the inked nib
+  // the hand: laid out upright, finger up, then turned 45° to point up and left with the fingertip at (1.4, 1.4)
+  const r = -Math.PI / 4, ca = Math.cos(r), sa = Math.sin(r), tip = [-2.7, -13.4];
   const ox = 1.4 - (tip[0] * ca - tip[1] * sa), oy = 1.4 - (tip[0] * sa + tip[1] * ca), T = (p) => [ox + p[0] * ca - p[1] * sa, oy + p[0] * sa + p[1] * ca];
-  const rod = (a, b, r1, o = {}) => ({ f: curRod(T(a), T(b), r1), mat: 'steel', bev: r1, ...o }), box = (c, hw, hh, rad, o) => ({ f: curBox(T(c), hw, hh, rad, r), ...o });
+  const rod = (a, b, r1, r2, o) => ({ f: curRod(T(a), T(b), r1, r2), bev: r1, mat: 'skin', seamt: 2, ...o }), box = (c, hw, hh, rad, o) => ({ f: curBox(T(c), hw, hh, rad, r), ...o });
   return { hot: [1, 1], parts: [
-    box([0, 11.6], 5.4, 3, 1.5, { mat: 'steel', bev: 2, tone: -1 }), // the cuff and its brass rim
-    box([0, 8.3], 5.2, 1, 0.8, { mat: 'brass', bev: 1.1 }),
-    box([0.4, 3.4], 4.7, 3.9, 2.4, { mat: 'steel', bev: 2.4 }), // the fist
-    rod([-5.6, 6], [-5.9, 0.4], 1.85), // the thumb along its side
-    rod([0.3, 0.6], [0.3, -0.3], 1.7), rod([3, 1], [3, 0.2], 1.6), // the knuckles of the curled fingers
-    rod([-2.8, 0.6], [-2.8, -4.4], 2.15), rod([-2.8, -4.4], [-2.8, -8.8], 2), rod([-2.8, -8.8], [-2.8, -12], 1.85), // the finger, in three plates
-    rod([-3.2, 11.6], [-3.2, 11.6], 0.8, { mat: 'brass', spec: 0.95, seam: false }), rod([3.2, 11.6], [3.2, 11.6], 0.8, { mat: 'brass', spec: 0.95, seam: false })] }; // rivets
+    box([0, 13.4], 5.6, 2.2, 1.2, { mat: 'velvet', bev: 1.8 }), // the sleeve, its button
+    rod([3.4, 13.4], [3.4, 13.4], 0.8, 0.8, { mat: 'brass', spec: 0.95, seam: false }),
+    box([0, 10.1], 5, 1.9, 1, { mat: 'linen', bev: 1.6, seamt: 2 }), // the cuff and its frill
+    ...[-4.2, -2.4, -0.6, 1.2, 3, 4.6].map(x => rod([x, 8.1], [x, 8.1], 1.15, 1.15, { mat: 'linen' })),
+    box([0.4, 3.5], 4.5, 3.8, 2.8, { mat: 'skin', bev: 2.8 }), // the back of the hand
+    rod([-5.3, 5.6], [-5.6, 0.6], 1.7, 1.7), // the thumb along its side
+    rod([0.4, 0.7], [0.4, -0.2], 1.6, 1.6), rod([3, 1.1], [3, 0.3], 1.5, 1.5), // the curled fingers' knuckles
+    rod([-2.7, 0.8], [-2.7, -11.9], 1.85, 1.65, { bands: [5.6], drop: 1 }), // the finger, creased at its joint
+    rod([-2.7, -10.9], [-2.7, -11.6], 0.85, 0.85, { mat: 'nail', seam: false })] }; // its nail
 }
 function genCursor(parts, px) {
   const n = 32, own = new Int16Array(n * n).fill(-1), col = new Array(n * n);
@@ -975,8 +988,9 @@ function genCursor(parts, px) {
       const k = p.ridge ? 0.8 : Math.max(0, 1 + d / bev), nx = gx * k, ny = gy * k, nz = Math.sqrt(Math.max(0, 1 - k * k)); // (a ridge has two flat faces; the rest round off at the edge)
       let t = clamp(Math.floor((0.1 + 0.9 * Math.max(0, nx * L[0] + ny * L[1] + nz * L[2])) * 5) + (p.tone || 0), 0, 4);
       if (nx * H[0] + ny * H[1] + nz * H[2] > (p.spec || 0.985)) t = 5; // the glint
-      if (p.bands && p.bands.some(b => Math.abs(along - b) < 0.5)) t = Math.max(0, t - 2);
-      const i = y * n + x; if (p.seam !== false && -d < 0.75 && own[i] >= 0 && own[i] !== pi) t = 1; // a seam over the plate beneath
+      if (p.bands && p.bands.some(b => Math.abs(along - b) < 0.5)) t = Math.max(0, t - (p.drop ?? 2));
+      if (p.dark && p.dark(X, Y)) t = Math.max(0, t - 1);
+      const i = y * n + x; if (p.seam !== false && -d < 0.75 && own[i] >= 0 && own[i] !== pi) t = p.seamt ?? 1; // a seam over the piece beneath
       own[i] = pi; col[i] = ramp[t];
     }
   });
