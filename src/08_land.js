@@ -137,9 +137,10 @@ function smoothLine(P, step = 4) {
 }
 
 // the whole land as an area of its own
-// a land's haze (src/03_wild.js FAR_FOG) is nearly even in colour, and thins
-// with height from just above the valleys, so a range kilometres off keeps its shape and stands on the skyline as Aldhaven's mountains do
-const LAND_FOG_C = 'clamp(0.78 + 0.36 * dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11)), 0.82, 1.04)', LAND_FOG = FAR_FOG.replace('clamp(0.72 + 0.5 * dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11)), 0.8, 1.12)', LAND_FOG_C).replace('smoothstep(140.0, 460.0, vWy)', 'smoothstep(60.0, 420.0, vWy)').replace('mix(1.0, 0.6, hiK)', 'mix(1.0, 0.5, hiK)').replace('smoothstep(1500.0, 6000.0, vFogDepth)', 'smoothstep(600.0, 2600.0, vFogDepth)'); // (keeping a little of the light and shade it covers, and high ground turning blue-grey with distance from 600 m, so a range reads as far)
+// a land's haze (src/03_wild.js FAR_FOG) is nearly even in colour and grows with distance alone, keeping up to 30% of the ground's own light
+// and shade far off; high ground turns blue-grey with distance, so a range kilometres off reads as far. (It no longer thins with height: thinned so,
+// the low slopes under the range hazed more than the range behind them, a pale band reversing the depth. The land's air is clearer instead, open: 3)
+const LAND_FOG_C = 'clamp(0.78 + 0.36 * dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11)), 0.82, 1.04)', LAND_FOG = FAR_FOG.replace('clamp(0.72 + 0.5 * dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11)), 0.8, 1.12)', LAND_FOG_C).replace('smoothstep(140.0, 460.0, vWy)', 'smoothstep(60.0, 420.0, vWy)').replace('mix(1.0, 0.6, hiK)', '1.0').replace('1.0 - 0.15 * farK', '1.0 - 0.3 * farK').replace('smoothstep(1500.0, 6000.0, vFogDepth)', 'smoothstep(600.0, 2600.0, vFogDepth)');
 function buildLand(id) {
   const D = LANDS[id], t0 = performance.now(), [OX, OZ] = D.origin;
   const area = newArea('land'); area.landId = id; area.name = D.name; area.floorY = 0; area.music = D.music || 'wild'; area.open = D.open ?? 1.55; area.bbs = []; area.waterMat = true;

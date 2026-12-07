@@ -426,7 +426,7 @@ Two critics (authenticity of the landforms; style and readability) judged 18 vie
 | 2 | 7 | 7 |
 | 3 | 7 | 7.5 |
 | 4 | 7 (provisional) | 7.5 (provisional) |
-| 5 | not yet judged | not yet judged |
+| 5 | 8 | 8 |
 
 **Round 3** (both critics): the range read as a flat grey cut-out from the ground; a hard line where the grass met the scree; ribs ("combing") down the hill's face south of the fair; the river straight to the south; the far north a plain at one level; a lone field; boulders by the farm and the track; a comb of pines along the skyline; stippled woods in the middle distance; the haze reversing the depth.
 
@@ -450,25 +450,58 @@ What they still saw:
 - a pale band of haze over the low ridges under the range (fernby_n, fernby_ne);
 - the river's loops are too small to read at map scale.
 
-**Round 5, in progress (not yet rendered for the critics).** The "combing" was found and fixed at its source, in `YB.carve`:
-- **The cause.** Each valley was cut where its stretches cut lowest. Where a floor rose or deepened, the end of each stretch undercut the stretch beside it, so the coombes' floors and sides and the dry valleys climbed in steps every 8 m (coombes, gullies) or 16 m (dry valleys). Seen from afar, these read as a comb of ribs, a starburst in perspective.
-- **Now:**
-  - Each valley cuts as its nearest stretch does, blended over the stretches within a few metres of as near.
+**Changed for round 5:**
+- **The combing, found and fixed at its source in `YB.carve`.**
+  - The cause: each valley was cut where its stretches cut lowest. Where a floor rose or deepened, the end of each stretch undercut the stretch beside it, so the coombes' floors and sides and the dry valleys climbed in steps every 8 m (coombes, gullies) or 16 m (dry valleys). Seen from afar these read as a comb of ribs, a starburst in perspective.
+  - Each valley now cuts as its nearest stretch does, blended over the stretches within a few metres of as near.
   - Each stretch's floor and depth are carried on along its own line a little past its ends (its floor's half-width plus 8 m).
   - The coombes' floors ease up from the mouth: the first 30% of the rise is a cubic, because t^1.25 alone bent sharply where it started and left a knob.
-- **What is left.** A hillshade lit like the game shows the ribs and stripes gone. A few sharp creases remain where valleys meet.
-- **Checks on this build:**
+- **The floor's straight edges.**
+  - West of the fair, the line where the level ground meets the foot slope wanders by up to about 30 m instead of running along z = ±150 (`YB.lvlZ`, used by `YB.floorRise` and `YB.swale`).
+  - The bars and swales follow lines bent by the river's loops and a noise, instead of running north–south.
+  - The swales cover more of the floor, still kept off the meads, the bank's foot, the start and the old loop.
+- **The downs behind the brow** keep climbing east, by about 18 m between x = 100 and x = 220, instead of lying level. The land just behind the brow has no dips, and the hill blends into the range a little further out near the fair's line.
+- **Haze** grows with distance alone. It no longer thins with height, and it keeps up to 30% of the ground's light and shade far off. A land's air is clearer (`open: 3`), so the range keeps its form.
+- **Slope mix** (±450 m):
+  - under 2°: 12%;
+  - 2–5°: 13%;
+  - 5–11°: 24%;
+  - 11–20°: 31%;
+  - 20–30°: 16%;
+  - over 30°: 4%.
+  On the downs top (x 100–220, |z| < 130) the share under 2° went from 8% to 6%.
+- **Checks:**
   - landwalk: all 14 legs pass;
-  - bridges and the ford: unchanged;
-  - the arc's ends: unchanged;
-  - check.py: exit 0 and clean when run alone. Run beside landwalk, it logged "render failed once" seven times.
+  - the bridges, the ford and the waters are unchanged;
+  - the arc's ends and spot heights are unchanged;
+  - check.py exits 0 with no render failures;
+  - touch.py exits 0.
 
-**Still to do in round 5:**
-- render all 18 views at full size;
-- the floor's straight edges: bend the bars along the river's loops, round the level ground's corners, and curve the line at |z| 130–190 where the level ground meets the foot slope (`YB.floorRise`'s `m`) west of the fair. The arc's ends, the meads and the start must stay where they are;
-- the west tops;
-- the pale band of haze;
-- then the critics' fifth and last round.
+**Round 5, the last** (renders in `tools/out/h9`, 18 views at 1568×713, with a slope map). Both critics gave 8. Both say the landscape as a whole no longer reads as "flatland up the hill, flat land down the hill":
+- **Down the hill:** level ground is left only on the fair's floor, the meads and the strip by the river. Steep hills stand on both sides and spurs close the valley at both ends, so it reads as a valley floor.
+- **Up the hill:** almost everything is slope, and the hill goes on up into scree and the range.
+- **The range** has form, light and shade from the valley and holds up against Aldhaven's backdrop.
+
+Fixed or better since round 4:
+- the combing on the hill's face is gone; the overview shows broad spurs and hollows of different sizes;
+- the floor's rectangle is gone, and the bars curve in the south;
+- rim_w's brow falls away;
+- the range has lit faces, its scree is feathered, and the pine comb on the skyline is down to a few spikes;
+- the stray boulders are gone;
+- the far left of air_sw is rolling ground, and in air_n the valley runs between hills to the sea.
+
+My own look against the user's complaint agrees, with one exception: downs_w's foreground is still a broad level shelf with the pond in it. That is a patch of "flatland up the hill" on the downs west of the brow (at z −75 the ground rises only 1–3 m per 20 m from x 120 to 180, about 3°).
+
+**Left for later** (round 5 was the limit, so none of these was fixed), ranked across both critics:
+1. **The shelf in downs_w** (critic A's first point and the user's complaint). Tilt that stretch to 6–8°, or break it with a knoll and a hollow and put the pond in the hollow.
+2. **A pale band at the range's foot** (fernby_n, fernby_ne; both critics). The high ground turns blue-grey while the low land at the same distance turns whitish, so it reads as a fog bank on the slope. Use the same blue haze at all heights.
+3. **The range's south-west end stops in a flat-topped wall** (air_sw, top left; both critics). Step it down through two or three lower peaks and shoulders over 300–500 m.
+4. **The last comb** of parallel streaks in the right half of air_sw (critic B). Carve those side valleys the new way too, or cross them with a spur.
+5. **The northern bars** are parallel north–south strips of equal width in plan (x ≈ −230 to −170, z ≈ −200 to −110, and one at x ≈ −50; critic A). They are not obvious from the ground. Vary their length and width, bow them more, and join or break some.
+6. **The river south of the fair** is still a near-straight reach (air_n, overview; critic A). With Fernby where it is, add uneven bends of ±20–30 m and a gravel bar or two.
+7. **No tor reads from the start or the way in** (critic B). Put one of 15–20 m on the skyline seen from the start, or accept that tors are seen from the air.
+8. **Speckled woods in the middle distance** (approach; critic B). Lower the leaves' contrast beyond about 400 m.
+9. **The pale tops above 440 m are not seen from the ground** (critic B). One light summit seen from the start or the way in would echo Aldhaven's.
 
 ## Not done yet
 - Putting it into the main map. The world would adapt round it: the rivers would meet its river and carrier at its edge, and the roads would join its ways. Ask the user first.
