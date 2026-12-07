@@ -1014,6 +1014,68 @@ function initTextures() {
   TEX.glowGreen = texFrom(genGlow(140, 255, 120, 32), { repeat: false, mip: false });
 }
 
+/* ------------------------- the menus' cursors ------------------------- */
+// A brass arrow, and a hand that points at what can be clicked, for the title, the panels, the Paused screen and the map
+// (template.html says where; play, drag-to-look and touch keep the system's). Drawn on a 16-pixel grid as the cursors of old were,
+// at two screen pixels to a grid pixel, and again at four for sharp screens. X is the dark outline and . the brass, lit from the
+// top left like the menus' buttons; the hot spot is the grid pixel that points.
+const CURSORS = {
+  arrow: { hot: [0, 0], fall: 'auto', art: [
+    'X',
+    'XX',
+    'X.X',
+    'X..X',
+    'X...X',
+    'X....X',
+    'X.....X',
+    'X......X',
+    'X.......X',
+    'X....XXXXX',
+    'X..X..X',
+    'X.X X..X',
+    'XX  X..X',
+    'X    X..X',
+    '     X..X',
+    '      XX'] },
+  hand: { hot: [5, 0], fall: 'pointer', art: [
+    '     XX',
+    '    X..X',
+    '    X..X',
+    '    X..X',
+    '    X..XXX',
+    '    X..X..XXX',
+    ' XX X..X..X..XX',
+    'X..XX..X..X..X.X',
+    'X...X..........X',
+    ' X..X..........X',
+    ' X.............X',
+    '  X............X',
+    '  X...........X',
+    '   X..........X',
+    '    X........X',
+    '    XXXXXXXXXX'] },
+};
+function genCursor(art, px) {
+  const [c, x] = cnv(16 * px, 16 * px), at = (i, j) => (art[j] || '')[i] || ' ', brass = (i, j) => at(i, j) === '.';
+  for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
+    const ch = at(i, j); if (ch === ' ') continue;
+    const lit = !brass(i - 1, j) || !brass(i, j - 1), shade = !brass(i + 1, j) || !brass(i, j + 1);
+    x.fillStyle = ch === 'X' ? '#15110c' : lit && !shade ? '#f0d890' : shade && !lit ? '#a8833a' : '#d9b35c';
+    x.fillRect(i * px, j * px, px, px);
+  }
+  return c;
+}
+// the CSS value of each: the sharp image too where the browser takes image-set() for a cursor, the system's cursor behind it
+function cursorCSS() {
+  const out = {};
+  for (const [k, o] of Object.entries(CURSORS)) {
+    const u1 = genCursor(o.art, 2).toDataURL(), u2 = genCursor(o.art, 4).toDataURL(), hot = `${o.hot[0] * 2 + 1} ${o.hot[1] * 2 + 1}`;
+    const sets = ['image-set', '-webkit-image-set'].map(f => `${f}(url("${u1}") 1x, url("${u2}") 2x) ${hot}, ${o.fall}`);
+    out[k] = sets.find(v => CSS.supports('cursor', v)) || `url("${u1}") ${hot}, ${o.fall}`;
+  }
+  return out;
+}
+
 /* =====================================================================
    Audio: synthesized sound effects + a tiny generative "MIDI" score
    ===================================================================== */
@@ -13510,6 +13572,7 @@ function boot(hotData) {
   resize(); bindInput(); Touch.init();
   // textured UI chrome from the same generator as the walls
   try { document.documentElement.style.setProperty('--stone-img', `url(${genBlocks({ seed: 5, bw: 16, bh: 8, base: '#3b352d', mortar: '#211d18', vary: 0.12 }).toDataURL()})`); } catch (e) { /* cosmetic */ }
+  try { const cc = cursorCSS(); for (const k in cc) document.documentElement.style.setProperty('--cur-' + k, cc[k]); } catch (e) { /* cosmetic: the system's cursors stay */ } // the menus' own cursors
   initTextures();
   { const t0 = performance.now(); G.area = buildCity(); populateCity(G.city); G.loadMs = Math.round(performance.now() - t0); } // (timed, for the tools)
   $('loading').hidden = true;
