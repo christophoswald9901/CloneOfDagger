@@ -145,8 +145,8 @@
   #panel .db.start { text-align: left; padding: 8px 14px; }
   #panel .db.start b { display: block; font-weight: 400; font-size: 26px; color: var(--gold); }
   #panel .db.start small { display: block; color: var(--dim); font-size: 18px; line-height: 1.15; margin-top: 2px; }
-  /* the menus' own cursors (genCursor in src/01_textures.js): a brass arrow on the title, the panels, the Paused screen and the map,
-     and a pointing hand on what can be clicked there. Play keeps the crosshair (the pointer hidden while captured); drag-to-look and touch keep the system's. */
+  /* the menus' own cursors (genCursor in src/01_textures.js): a dagger on the title, the panels, the Paused screen and the map,
+     and a gauntlet on what can be clicked there. Play keeps the crosshair (the pointer hidden while captured); drag-to-look and touch keep the system's. */
   body:not(.touch) :is(#title, #backdrop, #panel, #mapview) { cursor: var(--cur-arrow, auto); }
   body:not(.touch) :is(#title, #panel, #mapview) .db, body:not(.touch) #resume { cursor: var(--cur-hand, pointer); }
   body:not(.touch) :is(#title, #panel, #mapview) :is(.db:disabled, select, input:not([type=text])) { cursor: var(--cur-arrow, default); } /* (the browser gives form controls its own arrow) */
@@ -1253,63 +1253,82 @@ function initTextures() {
 }
 
 /* ------------------------- the menus' cursors ------------------------- */
-// A brass arrow, and a hand that points at what can be clicked, for the title, the panels, the Paused screen and the map
-// (template.html says where; play, drag-to-look and touch keep the system's). Drawn on a 16-pixel grid as the cursors of old were,
-// at two screen pixels to a grid pixel, and again at four for sharp screens. X is the dark outline and . the brass, lit from the
-// top left like the menus' buttons; the hot spot is the grid pixel that points.
-const CURSORS = {
-  arrow: { hot: [0, 0], fall: 'auto', art: [
-    'X',
-    'XX',
-    'X.X',
-    'X..X',
-    'X...X',
-    'X....X',
-    'X.....X',
-    'X......X',
-    'X.......X',
-    'X....XXXXX',
-    'X..X..X',
-    'X.X X..X',
-    'XX  X..X',
-    'X    X..X',
-    '     X..X',
-    '      XX'] },
-  hand: { hot: [5, 0], fall: 'pointer', art: [
-    '     XX',
-    '    X..X',
-    '    X..X',
-    '    X..X',
-    '    X..XXX',
-    '    X..X..XXX',
-    ' XX X..X..X..XX',
-    'X..XX..X..X..X.X',
-    'X...X..........X',
-    ' X..X..........X',
-    ' X.............X',
-    '  X............X',
-    '  X...........X',
-    '   X..........X',
-    '    X........X',
-    '    XXXXXXXXXX'] },
+// A dagger to point with, and an armoured gauntlet over what can be clicked, after the RPGs of the 1990s: for the title, the panels, the Paused
+// screen and the map (template.html says where; play, drag-to-look and touch keep the system's). Each is a few shapes (rods with round ends,
+// rounded boxes) laid on a 32-pixel grid, lit from the top left in a few tones of steel, brass, leather or garnet, with a dark seam where one
+// plate lies over another, a dark outline and a faint shadow. Sharp screens get the same pixels at twice the size.
+const CUR_RAMP = {
+  steel: ['#2e2b27', '#55504a', '#827c72', '#b3ad9f', '#dcd6c8', '#fffaf0'],
+  brass: ['#4a3410', '#7a5a22', '#a8823a', '#d4ae58', '#f0d890', '#fff6d0'],
+  leather: ['#24160c', '#3a2616', '#553a22', '#704e30', '#8a6440', '#a88058'],
+  garnet: ['#360a08', '#6a1612', '#a82822', '#d84a3a', '#f08a6a', '#ffe0d0'],
 };
-function genCursor(art, px) {
-  const [c, x] = cnv(16 * px, 16 * px), at = (i, j) => (art[j] || '')[i] || ' ', brass = (i, j) => at(i, j) === '.';
-  for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
-    const ch = at(i, j); if (ch === ' ') continue;
-    const lit = !brass(i - 1, j) || !brass(i, j - 1), shade = !brass(i + 1, j) || !brass(i, j + 1);
-    x.fillStyle = ch === 'X' ? '#15110c' : lit && !shade ? '#f0d890' : shade && !lit ? '#a8833a' : '#d9b35c';
-    x.fillRect(i * px, j * px, px, px);
+// signed distance to a shape (below 0 inside), and how far along it
+function curRod(a, b, r1, r2 = r1) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], LL = dx * dx + dy * dy, len = Math.sqrt(LL);
+  return (x, y) => { const t = LL ? clamp(((x - a[0]) * dx + (y - a[1]) * dy) / LL, 0, 1) : 0; return [Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t) - lerp(r1, r2, t), t * len]; };
+}
+function curBox(c, hw, hh, rad, ang) {
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  return (x, y) => {
+    const lx = (x - c[0]) * ca + (y - c[1]) * sa, ly = -(x - c[0]) * sa + (y - c[1]) * ca, qx = Math.abs(lx) - hw + rad, qy = Math.abs(ly) - hh + rad;
+    return [Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rad, ly];
+  };
+}
+function cursorArt(kind) {
+  const s = Math.SQRT1_2, X = (k) => [16.4 - k * s, 16.4 + k * s]; // (across the dagger at its guard)
+  if (kind === 'arrow') return { hot: [1, 1], parts: [
+    { f: curRod([1.3, 1.3], [5.2, 5.2], 0.55, 2.4), mat: 'steel', ridge: true, seam: false }, // the blade, ridged, to its point
+    { f: curRod([5.2, 5.2], [15.6, 15.6], 2.4), mat: 'steel', ridge: true, seam: false },
+    { f: curRod([17.6, 17.6], [23.2, 23.2], 1.55), mat: 'leather', bev: 1.55, bands: [1.4, 3.2, 5, 6.8] }, // the bound grip
+    { f: curRod(X(-6.2), X(6.2), 1.35), mat: 'brass', bev: 1.35 }, // the guard, with knobs
+    { f: curRod(X(-6.8), X(-6.8), 1.9), mat: 'brass', bev: 1.9 },
+    { f: curRod(X(6.8), X(6.8), 1.9), mat: 'brass', bev: 1.9 },
+    { f: curRod([16.4, 16.4], [16.4, 16.4], 1.25), mat: 'garnet', bev: 1.25, spec: 0.93 },
+    { f: curRod([25, 25], [25, 25], 2.5), mat: 'brass', bev: 2.5 }] }; // the pommel
+  // the gauntlet: laid out upright, finger up, then turned 45° to point up and left with the fingertip at (1.4, 1.4)
+  const r = -Math.PI / 4, ca = Math.cos(r), sa = Math.sin(r), tip = [-2.8, -13.6];
+  const ox = 1.4 - (tip[0] * ca - tip[1] * sa), oy = 1.4 - (tip[0] * sa + tip[1] * ca), T = (p) => [ox + p[0] * ca - p[1] * sa, oy + p[0] * sa + p[1] * ca];
+  const rod = (a, b, r1, o = {}) => ({ f: curRod(T(a), T(b), r1), mat: 'steel', bev: r1, ...o }), box = (c, hw, hh, rad, o) => ({ f: curBox(T(c), hw, hh, rad, r), ...o });
+  return { hot: [1, 1], parts: [
+    box([0, 11.6], 5.4, 3, 1.5, { mat: 'steel', bev: 2, tone: -1 }), // the cuff and its brass rim
+    box([0, 8.3], 5.2, 1, 0.8, { mat: 'brass', bev: 1.1 }),
+    box([0.4, 3.4], 4.7, 3.9, 2.4, { mat: 'steel', bev: 2.4 }), // the fist
+    rod([-5.6, 6], [-5.9, 0.4], 1.85), // the thumb along its side
+    rod([0.3, 0.6], [0.3, -0.3], 1.7), rod([3, 1], [3, 0.2], 1.6), // the knuckles of the curled fingers
+    rod([-2.8, 0.6], [-2.8, -4.4], 2.15), rod([-2.8, -4.4], [-2.8, -8.8], 2), rod([-2.8, -8.8], [-2.8, -12], 1.85), // the finger, in three plates
+    rod([-3.2, 11.6], [-3.2, 11.6], 0.8, { mat: 'brass', spec: 0.95, seam: false }), rod([3.2, 11.6], [3.2, 11.6], 0.8, { mat: 'brass', spec: 0.95, seam: false })] }; // rivets
+}
+function genCursor(parts, px) {
+  const n = 32, own = new Int16Array(n * n).fill(-1), col = new Array(n * n);
+  const L = [-0.8, -0.5, 0.8].map(v => v / Math.hypot(0.8, 0.5, 0.8)), H0 = [L[0], L[1], L[2] + 1], hl = Math.hypot(...H0), H = H0.map(v => v / hl);
+  parts.forEach((p, pi) => {
+    const ramp = CUR_RAMP[p.mat], bev = p.bev || 2;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const X = x + 0.5, Y = y + 0.5, [d, along] = p.f(X, Y); if (d >= 0) continue;
+      let gx = p.f(X + 0.2, Y)[0] - p.f(X - 0.2, Y)[0], gy = p.f(X, Y + 0.2)[0] - p.f(X, Y - 0.2)[0]; const gl = Math.hypot(gx, gy) || 1; gx /= gl; gy /= gl;
+      const k = p.ridge ? 0.8 : Math.max(0, 1 + d / bev), nx = gx * k, ny = gy * k, nz = Math.sqrt(Math.max(0, 1 - k * k)); // (a ridge has two flat faces; the rest round off at the edge)
+      let t = clamp(Math.floor((0.1 + 0.9 * Math.max(0, nx * L[0] + ny * L[1] + nz * L[2])) * 5) + (p.tone || 0), 0, 4);
+      if (nx * H[0] + ny * H[1] + nz * H[2] > (p.spec || 0.985)) t = 5; // the glint
+      if (p.bands && p.bands.some(b => Math.abs(along - b) < 0.5)) t = Math.max(0, t - 2);
+      const i = y * n + x; if (p.seam !== false && -d < 0.75 && own[i] >= 0 && own[i] !== pi) t = 1; // a seam over the plate beneath
+      own[i] = pi; col[i] = ramp[t];
+    }
+  });
+  const [c, x] = cnv(n * px, n * px), at = (i, j) => i >= 0 && j >= 0 && i < n && j < n && own[j * n + i] >= 0;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const fill = at(i, j) ? col[j * n + i] : at(i - 1, j) || at(i + 1, j) || at(i, j - 1) || at(i, j + 1) ? '#120e0a' : at(i - 1, j - 1) || at(i - 2, j - 2) ? 'rgba(0,0,0,0.28)' : null;
+    if (fill) { x.fillStyle = fill; x.fillRect(i * px, j * px, px, px); }
   }
   return c;
 }
 // the CSS value of each: the sharp image too where the browser takes image-set() for a cursor, the system's cursor behind it
 function cursorCSS() {
   const out = {};
-  for (const [k, o] of Object.entries(CURSORS)) {
-    const u1 = genCursor(o.art, 2).toDataURL(), u2 = genCursor(o.art, 4).toDataURL(), hot = `${o.hot[0] * 2 + 1} ${o.hot[1] * 2 + 1}`;
-    const sets = ['image-set', '-webkit-image-set'].map(f => `${f}(url("${u1}") 1x, url("${u2}") 2x) ${hot}, ${o.fall}`);
-    out[k] = sets.find(v => CSS.supports('cursor', v)) || `url("${u1}") ${hot}, ${o.fall}`;
+  for (const [k, fall] of [['arrow', 'auto'], ['hand', 'pointer']]) {
+    const o = cursorArt(k), u1 = genCursor(o.parts, 1).toDataURL(), u2 = genCursor(o.parts, 2).toDataURL(), hot = `${o.hot[0]} ${o.hot[1]}`;
+    const sets = ['image-set', '-webkit-image-set'].map(f => `${f}(url("${u1}") 1x, url("${u2}") 2x) ${hot}, ${fall}`);
+    out[k] = sets.find(v => CSS.supports('cursor', v)) || `url("${u1}") ${hot}, ${fall}`;
   }
   return out;
 }

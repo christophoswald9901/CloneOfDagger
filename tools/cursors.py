@@ -1,6 +1,6 @@
 """Which cursor shows on each screen, and a contact sheet of the menus' cursors: python3 tools/cursors.py
 
-The menus (title, panels, Paused, the map) have the game's own brass arrow and pointing hand; play, drag-to-look and touch keep
+The menus (title, panels, Paused, the map) have the game's own dagger to point with and a gauntlet over what can be clicked; play, drag-to-look and touch keep
 the system's. Screenshots never show the cursor, so this reads getComputedStyle(...).cursor on what lies under each point.
 Writes tools/out/cursors/sheet.png: the two cursors scaled up with their hot spots, and at real size (1x and 2x screens) on the
 game's own menus. Exits non-zero if a screen has the wrong cursor.
@@ -18,7 +18,7 @@ window.__cur = (q) => {
   if (!el) return { el: 'nothing', cur: 'none' };
   const c = getComputedStyle(el).cursor, rs = getComputedStyle(document.documentElement), u = k => (rs.getPropertyValue(k).match(/url\("?([^")]+)/) || [])[1];
   const name = el.id ? '#' + el.id : el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).join('.') : '') + (el.disabled ? ':disabled' : '');
-  return { el: name, cur: u('--cur-arrow') && c.includes(u('--cur-arrow')) ? 'brass arrow' : u('--cur-hand') && c.includes(u('--cur-hand')) ? 'brass hand' : c };
+  return { el: name, cur: u('--cur-arrow') && c.includes(u('--cur-arrow')) ? 'dagger' : u('--cur-hand') && c.includes(u('--cur-hand')) ? 'gauntlet' : c };
 };
 window.__box = s => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
 window.__mid = s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; };
@@ -46,19 +46,19 @@ async def main():
         for k, sel in kw.items(): R[k] = await c.ev(f"__box({json.dumps(sel)})")
 
     print('title')
-    await at('empty part of the title screen', [40, H - 40], 'brass arrow')
-    await at('New Game', await mid('#title [data-t=new]'), 'brass hand')
-    await at('Continue, disabled (nothing saved)', await mid('#title [data-t=continue]'), 'brass arrow')
+    await at('empty part of the title screen', [40, H - 40], 'dagger')
+    await at('New Game', await mid('#title [data-t=new]'), 'gauntlet')
+    await at('Continue, disabled (nothing saved)', await mid('#title [data-t=continue]'), 'dagger')
     await c.ev("document.querySelector('#title [data-t=settings]').click()"); await asyncio.sleep(0.4)
     print('a panel (Settings, from the title)')
-    await at('the panel\'s heading', await mid('#panel h2'), 'brass arrow')
-    await at('the backdrop round the panel', [30, 30], 'brass arrow')
-    await at('Back', await mid('#panel [data-a=back]'), 'brass hand')
-    await at('a checkbox', await mid('#panel input[type=checkbox]'), 'brass arrow')
-    await at('a slider', await mid('#panel input[type=range]'), 'brass arrow')
-    await at('a drop-down', await mid('#panel select'), 'brass arrow')
+    await at('the panel\'s heading', await mid('#panel h2'), 'dagger')
+    await at('the backdrop round the panel', [30, 30], 'dagger')
+    await at('Back', await mid('#panel [data-a=back]'), 'gauntlet')
+    await at('a checkbox', await mid('#panel input[type=checkbox]'), 'dagger')
+    await at('a slider', await mid('#panel input[type=range]'), 'dagger')
+    await at('a drop-down', await mid('#panel select'), 'dagger')
     await c.ev("document.querySelector('#panel [data-a=back]').disabled = true")
-    await at('a disabled button in a panel', '#panel [data-a=back]', 'brass arrow')
+    await at('a disabled button in a panel', '#panel [data-a=back]', 'dagger')
     await c.ev("document.querySelector('#panel [data-a=back]').disabled = false")
     await c.ev("(()=>{const i=document.createElement('input');i.type='text';i.id='tmpname';document.querySelector('#panel').appendChild(i)})()")
     await at('a text field (as the name in character creation)', '#tmpname', 'text')
@@ -74,33 +74,33 @@ async def main():
         if await c.ev("!document.getElementById('resume').hidden"): break
     else: print('  Paused never showed:', await c.ev("JSON.stringify({locked:__game.Input.locked, ui:__game.G.uiOpen, fading:__game.G.fading, state:__game.G.state})"))
     print('Paused (pointer let go)')
-    await at('the Paused screen', [40, 40], 'brass hand')
-    await at('its notice', await mid('#resume h2'), 'brass hand')
+    await at('the Paused screen', [40, 40], 'gauntlet')
+    await at('its notice', await mid('#resume h2'), 'gauntlet')
     await c.shot(f'{OUT}/paused_1x.png')
     await c.ev("__game.UI.openPause()"); await asyncio.sleep(0.4)
     print('the pause menu')
-    await at('the panel', await mid('#panel h2'), 'brass arrow')
-    await at('a button', await mid('#panel .db'), 'brass hand')
-    await at('the backdrop', [30, 30], 'brass arrow')
+    await at('the panel', await mid('#panel h2'), 'dagger')
+    await at('a button', await mid('#panel .db'), 'gauntlet')
+    await at('the backdrop', [30, 30], 'dagger')
     await c.ev("__game.UI.close(true)"); await asyncio.sleep(0.3)
 
     await c.ev("__game.MapView.open()"); await asyncio.sleep(1.2)
     print('the map')
-    await at('the map canvas', [W // 2, H // 2], 'brass arrow')
-    await at('zoom in', await mid('#mapzin'), 'brass hand')
-    await at('Close map', await mid('#mapclose'), 'brass hand')
-    await at('Debug', await mid('#mapdbgbtn'), 'brass hand')
-    await at('the legend', await mid('#maplegend'), 'brass arrow')
+    await at('the map canvas', [W // 2, H // 2], 'dagger')
+    await at('zoom in', await mid('#mapzin'), 'gauntlet')
+    await at('Close map', await mid('#mapclose'), 'gauntlet')
+    await at('Debug', await mid('#mapdbgbtn'), 'gauntlet')
+    await at('the legend', await mid('#maplegend'), 'dagger')
     await c.ev(f"__game.MapView.pick({W // 2}, {H // 2})"); await asyncio.sleep(0.3)
-    await at('the chosen place\'s bar', await c.ev("(()=>{const r=document.querySelector('#mapdest .nm').getBoundingClientRect();return [r.x+4,r.y+r.height/2]})()"), 'brass arrow')
-    await at('Travel by road', await mid('#mapdest [data-m=road]'), 'brass hand')
+    await at('the chosen place\'s bar', await c.ev("(()=>{const r=document.querySelector('#mapdest .nm').getBoundingClientRect();return [r.x+4,r.y+r.height/2]})()"), 'dagger')
+    await at('Travel by road', await mid('#mapdest [data-m=road]'), 'gauntlet')
     await c.shot(f'{OUT}/map_1x.png'); await boxes(zin='#mapzin')
     await c.ev("__game.MapView.close(); __game.Input.fallback = true"); await asyncio.sleep(0.3)
     await c.ev("__game.Survey.open(); __game.Survey.openSheet()"); await asyncio.sleep(1.2)
     print('the survey sheet')
-    await at('the sheet\'s heading', await mid('#mapsurvey h4'), 'brass arrow')
-    await at('a tool on the sheet', await mid('#mapsurvey .db'), 'brass hand')
-    await at('the map under the ruler', [W // 2 + 200, H // 2], 'brass arrow')
+    await at('the sheet\'s heading', await mid('#mapsurvey h4'), 'dagger')
+    await at('a tool on the sheet', await mid('#mapsurvey .db'), 'gauntlet')
+    await at('the map under the ruler', [W // 2 + 200, H // 2], 'dagger')
     await c.ev("__game.Survey.close()"); await asyncio.sleep(0.3)
 
     print('play')
@@ -153,14 +153,14 @@ def sheet(urls, R):
     d.text((24, 16), 'The menus\' cursors, drawn in code (genCursor, src/01_textures.js)', font=font, fill=(234, 220, 180))
     # scaled up (the 2x image, nearest neighbour), on the menu brown and on a light ground, hot spot marked
     x0 = 24
-    for name, im, hot in (('arrow', a2, hots[0]), ('hand', h2, hots[1])):
+    for name, im, hot in (('dagger, to point with', a2, hots[0]), ('gauntlet, over what can be clicked', h2, hots[1])):
         for gi, ground in enumerate(((40, 34, 27), (214, 200, 168))):
             big = im.resize((im.width * 4, im.height * 4), Image.NEAREST); X, Y = x0 + gi * 280, 70
             d.rectangle([X, Y, X + 256, Y + 256], fill=ground + (255,)); S.alpha_composite(big, (X, Y))
             hx, hy = X + hot[0] * 8, Y + hot[1] * 8; d.line([hx - 10, hy, hx + 10, hy], fill=(230, 40, 30), width=2); d.line([hx, hy - 10, hx, hy + 10], fill=(230, 40, 30), width=2)
-        d.text((x0, 334), f'{name}: 32 px (16-px grid, 2 px a pixel), 64 px for 2x screens; hot spot ({hot[0]}, {hot[1]}) in red', font=small, fill=(203, 189, 152))
+        d.text((x0, 334), f'{name}: 32 px, 64 for 2x screens; hot spot ({hot[0]}, {hot[1]}) in red', font=small, fill=(203, 189, 152))
         x0 += 740
-    # at real size on the game's menus: a 1x screen with the 1x image, a 2x screen with the 2x one; the hand on a button, the arrow off them
+    # at real size on the game's menus: a 1x screen with the 1x image, a 2x screen with the 2x one; the gauntlet on a button, the dagger off them
     def put(base, im, hot, x, y, k=1): base.alpha_composite(im, (round(x - hot[0] * k), round(y - hot[1] * k)))
     def crop(path, x0, y0, k=1, w=460, h=270): return Image.open(f'{OUT}/{path}').convert('RGBA').crop((round(x0 * k), round(y0 * k), round((x0 + w) * k), round((y0 + h) * k)))
     n, m, b, p, z = R['new'], R['menu'], R['back'], R['panel'], R['zin']
