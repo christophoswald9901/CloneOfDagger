@@ -36,11 +36,6 @@ The iPad is fine both ways round. On phones (checked headless at 844×390 and 39
 
 Planned, not built: a layout for narrow screens (the field book below the map buttons and folded at first, the help text shortened or hidden, the spyglass buttons moved clear of the text). The general touch bar shrinking to 30 px in phone landscape was left out as not part of surveying.
 
-### 13. The game's own cursor, and a way to deal with an unlocked pointer (2026-11-27)
-The game has no cursor of its own: the system arrow, and a pointing hand on buttons (`index.html`). Looking with the mouse uses pointer lock (`requestLock`, `exitLock` and `onLockError` in `src/11_ui.js`, `pointerlockchange` in `src/12_main.js`). If the lock is let go during play (Esc, the window losing focus) the pause menu opens. If it can't be had at all on the first click, `enableFallback()` turns on dragging to look, and the arrow keys.
-
-Still to ask: what should happen while the pointer is free (play on with a cursor, turn at the screen's edges, a clearer way back in), and whether the cursor is for menus and the map only or for play too. Touch on the iPad has no cursor and must not change.
-
 ### 14. Large-scale variety is too far apart, perhaps by half (2026-11-27)
 Things at a very large wavelength, such as the regions (biomes), the distance between places worth seeing, and the mountains and the rise and fall of the land, are generally too far apart and could probably be cut in half. The settings today:
 - `REGION.cell` is 5600 m (`src/03_regions.js`): a region is 15 to 60 minutes' walk across.
@@ -118,3 +113,4 @@ The user said on 2026-11-27 that these ideas go in the right direction.
 - **4. Elder Scrolls names and lore replaced** (2026-11-12): stand-in names, listed in `docs/SETTING.md`.
 - **8. Finding a village no longer stops fast travel** (2026-11-14): merged in PR #2.
 - **10. More kinds of road** (2026-11-14): high roads, cart tracks, lanes, green lanes and hollow ways by the traffic they carry. Merged in PR #2.
+- **13. The game's own cursor** (2026-11-27; decided and built 2026-12-07): the menus and the map have a cursor of the game's own, drawn in code as it loads (`genCursor` in `src/01_textures.js`): a small brass arrow, and a pointing hand over buttons, in the menus' gold and dark brown on a 16-pixel grid, 32 px with a 64-px image for sharp screens. They show on the title, every panel, the Paused screen and the map with its survey sheet, buttons and travel bar; a disabled button keeps the arrow. Decided by the user: menus only, so play keeps the crosshair (the pointer hidden while captured) and drag-to-look keeps the system cursor; a released pointer stays as it was (paused until a click); touch is unchanged. `tools/cursors.py` reads which cursor each screen has and draws a contact sheet. PR #19.

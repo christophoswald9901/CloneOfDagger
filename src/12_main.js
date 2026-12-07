@@ -581,6 +581,7 @@ function boot(hotData) {
   resize(); bindInput(); Touch.init();
   // textured UI chrome from the same generator as the walls
   try { document.documentElement.style.setProperty('--stone-img', `url(${genBlocks({ seed: 5, bw: 16, bh: 8, base: '#3b352d', mortar: '#211d18', vary: 0.12 }).toDataURL()})`); } catch (e) { /* cosmetic */ }
+  try { const cc = cursorCSS(); for (const k in cc) document.documentElement.style.setProperty('--cur-' + k, cc[k]); } catch (e) { /* cosmetic: the system's cursors stay */ } // the menus' own cursors
   initTextures();
   { const t0 = performance.now(); G.area = buildCity(); populateCity(G.city); G.loadMs = Math.round(performance.now() - t0); } // (timed, for the tools)
   $('loading').hidden = true;
