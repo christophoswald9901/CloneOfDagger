@@ -146,8 +146,8 @@
   #panel .db.start { text-align: left; padding: 8px 14px; }
   #panel .db.start b { display: block; font-weight: 400; font-size: 26px; color: var(--gold); }
   #panel .db.start small { display: block; color: var(--dim); font-size: 18px; line-height: 1.15; margin-top: 2px; }
-  /* the menus' own cursors (genCursor in src/01_textures.js): a brass arrow on the title, the panels, the Paused screen and the map,
-     and a pointing hand on what can be clicked there. Play keeps the crosshair (the pointer hidden while captured); drag-to-look and touch keep the system's. */
+  /* the menus' own cursors (genCursor in src/01_textures.js): a dagger on the title, the panels, the Paused screen and the map,
+     and a gauntlet on what can be clicked there. Play keeps the crosshair (the pointer hidden while captured); drag-to-look and touch keep the system's. */
   body:not(.touch) :is(#title, #backdrop, #panel, #mapview) { cursor: var(--cur-arrow, auto); }
   body:not(.touch) :is(#title, #panel, #mapview) .db, body:not(.touch) #resume { cursor: var(--cur-hand, pointer); }
   body:not(.touch) :is(#title, #panel, #mapview) :is(.db:disabled, select, input:not([type=text])) { cursor: var(--cur-arrow, default); } /* (the browser gives form controls its own arrow) */
