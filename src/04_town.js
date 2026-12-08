@@ -357,6 +357,7 @@ for (const T of TOWNS) {
   const C = T.cfg, g = T.gates;
   const road = gg => { const out = []; for (let k = 0; k <= 8; k++) { const d = C.moat.off + C.moat.w + 14 + k * 80; out.push(T.w(gg.u + gg.nu * d, gg.v + gg.nv * d)); } return out; };
   SITES.push({ id: T.id, name: T.name, kind: 'town', town: T, x: T.x, z: T.z, rc: C.rc, rb: C.rb, discR: Math.max(C.A, C.B) + 260, blurb: C.blurb, farmed: true,
+    stopR: 80, stopD: (x, z) => T.rectOut(x, z), // (a journey stops some 50 m beyond the moat: measured from the walls, not the middle)
     road: road(g[0]), roads: g.map(road) });
   SITE_H[T.id] = (x, z) => T.groundH(x, z);
 }

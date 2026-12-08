@@ -235,7 +235,7 @@ const FORT_FIELDS = [[172, -505, 0.12, 52, 34, 'fWheat'], [168, -585, 0.12, 52, 
 // its road: from the glacis north along the spine of the point, east of the hill, inland (local, then the world's)
 const FORT_ROAD = [FT.R0, [FT.R0[0] + 7, FT.R0[1] - 24], [74, -214], [84, -262], [86, -318], [76, -380], [62, -446], [54, -516], [58, -592], [74, -668], [94, -746], [108, -826], [116, -910]];
 { const W = ([u, v]) => [FORT.x + u, FORT.z + v];
-  SITES.push({ id: 'fort', name: 'Fort Merrow', kind: 'fort', x: FORT.x, z: FORT.z, rc: 640, rb: 1100, discR: 330, late: true, quiet: true, exact: true, wayKind: WAY.road, own: [3600, 800],
+  SITES.push({ id: 'fort', name: 'Fort Merrow', kind: 'fort', x: FORT.x, z: FORT.z, rc: 640, rb: 1100, discR: 330, stopR: 200, late: true, quiet: true, exact: true, wayKind: WAY.road, own: [3600, 800],
     blurb: 'a star fort of five bastions at the end of a low point on the western shore, its brick walls rising from a moat the sea fills',
     road: FORT_ROAD.map(W),
     lane: [FT.R0, FT.B1o, FT.F1, FT.F2, [0, FT.Gm[1] - 6], [0, FT.Gm[1] + 1.5], [0, FT.cv - 0.5], [0, -FORT.PA + 2], [0, -12]].map(W),

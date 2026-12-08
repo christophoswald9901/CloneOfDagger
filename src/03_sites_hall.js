@@ -56,7 +56,7 @@ function hallForest(x, z) {
   return Math.max(fan, ring);
 }
 { const [sx, sz] = hallW(0, -30);
-  SITES.push({ id: 'halewood', name: 'Halewood House', kind: 'house', x: sx, z: sz, rc: 560, rb: 1050, discR: 520,
+  SITES.push({ id: 'halewood', name: 'Halewood House', kind: 'house', x: sx, z: sz, rc: 560, rb: 1050, discR: 520, stopR: 180,
     blurb: 'a great brick house of the new fashion, set square at the end of its avenue among clipped gardens and a long water',
     road: [[0, 468], [0, 520], [0, 580], [0, 640], [0, 700], [8, 760]].map(([a, b]) => hallW(a, b)),
     lane: [[0, 468], [0, 300], [0, 150], [0, 66]].map(([a, b]) => hallW(a, b)),   // the drive, for travel by road

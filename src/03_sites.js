@@ -8,29 +8,35 @@
    ===================================================================== */
 
 // rc: wholly fixed within this radius; rb: wholly generated beyond it. road: from the site out to where the generated tracks take over
+// discR: found (it goes on the map) within this of its middle. stopR: a journey on which it was found stops once within this, in plain
+// sight of it (measured by siteStopD: from stopAt where what one comes to see is not the middle, in local metres like the road)
 const SITES = [
-  { id: 'greywatch', name: 'Greywatch', kind: 'ruin', x: -2400, z: -2900, rc: 280, rb: 820, discR: 240, bare: 110,
+  { id: 'greywatch', name: 'Greywatch', kind: 'ruin', x: -2400, z: -2900, rc: 280, rb: 820, discR: 240, stopR: 90, bare: 110,
     blurb: 'the broken keep of Greywatch on its crag, abandoned since the Succession War',
     road: [[26, 26], [52, 50], [92, 82], [140, 112], [196, 140], [262, 168], [330, 202], [400, 246], [470, 300], [540, 360]] },
-  { id: 'stones', name: 'the Ninefold Stones', kind: 'stones', x: 3600, z: -5600, rc: 300, rb: 860, discR: 200, bare: 260,
+  { id: 'stones', name: 'the Ninefold Stones', kind: 'stones', x: 3600, z: -5600, rc: 300, rb: 860, discR: 200, stopR: 40, bare: 260, // (on its hilltop: from further down the brow hides all but the stones' tops)
     blurb: 'a ring of nine standing stones on a bare hilltop, older than any kingdom of the Bay',
     road: [[-14, 18], [-40, 52], [-80, 92], [-130, 128], [-196, 160], [-270, 196], [-344, 240], [-420, 290], [-500, 344]] },
-  { id: 'mirrormere', name: 'Mirrormere', kind: 'hamlet', x: -4600, z: -8200, rc: 560, rb: 1050, discR: 330, wl: 96,
+  { id: 'mirrormere', name: 'Mirrormere', kind: 'hamlet', x: -4600, z: -8200, rc: 560, rb: 1050, discR: 330, stopR: 110, stopAt: [205, 0], wl: 96, // (its middle is the lake's: the hamlet stands along the eastern shore)
     blurb: 'a fishing hamlet on the shore of a still mountain lake',
     road: [[280, 0], [318, 22], [350, 58], [372, 104], [396, 158], [430, 214], [474, 268], [530, 322], [596, 372], [670, 420]] },
-  { id: 'kestrel', name: 'Kestrel Tower', kind: 'tower', x: 1400, z: -11800, rc: 420, rb: 1100, discR: 260,
+  { id: 'kestrel', name: 'Kestrel Tower', kind: 'tower', x: 1400, z: -11800, rc: 420, rb: 1100, discR: 260, stopR: 80, stopAt: [-24, 6],
     blurb: 'a lonely watchtower that keeps the high pass between two peaks',
     road: [[14, 20], [8, 70], [-6, 130], [-14, 200], [-6, 280], [12, 360], [24, 440], [20, 530], [4, 620], [-10, 720], [-4, 820]] },
-  { id: 'gullscar', name: 'Gullscar Light', kind: 'light', x: 5400, z: 430, rc: 330, rb: 1100, discR: 260,
+  { id: 'gullscar', name: 'Gullscar Light', kind: 'light', x: 5400, z: 430, rc: 330, rb: 1100, discR: 260, stopR: 100, // (stopAt: the lighthouse, out on the point, below)
     blurb: 'the lighthouse on the Gullscar headland, which guides ships into the eastern bay',
     road: [[0, 130], [-10, 90], [-22, 50], [-40, 4], [-62, -50], [-80, -110], [-92, -180], [-96, -260], [-90, -340], [-70, -420]] },
 ];
-for (const S of SITES) S.road = S.road.map(([x, z]) => [S.x + x, S.z + z]);
+for (const S of SITES) { S.road = S.road.map(([x, z]) => [S.x + x, S.z + z]); if (S.stopAt) S.stopAt = [S.x + S.stopAt[0], S.z + S.stopAt[1]]; }
 
 // the distance to a site's centre, warped so its edge is not a circle (fixed noise: the same in every world)
 // a site laid along a line (S.box: its bounds, S.dist: its own distance) is told apart from the round ones
 function siteOff(S, x, z, m) { const b = S.box; return b ? x < b[0] - m || x > b[2] + m || z < b[1] - m || z > b[3] + m : Math.abs(x - S.x) > m || Math.abs(z - S.z) > m; }
 function siteDist(S, x, z) { const dx = x - S.x, dz = z - S.z, r = S.dist ? S.dist(x, z) : Math.hypot(dx, dz); if (r > S.rb + 260) return r; return r + 0.16 * S.rb * fbm(x / (S.rb * 0.6) + 31.7, z / (S.rb * 0.6), 2, 940 + S.x % 7); }
+// how far a point lies from a landmark for finding it (discR): from its middle, or by its own measure (the ridge: from its crest)
+function siteNearD(S, x, z) { return S.dist ? S.dist(x, z) : Math.hypot(x - S.x, z - S.z); }
+// and for stopping a journey in sight of it (stopR): the same, or from what one comes to see (S.stopAt), or by a measure of its own (S.stopD: a town's, from its walls)
+function siteStopD(S, x, z) { return S.stopD ? S.stopD(x, z) : S.stopAt ? Math.hypot(x - S.stopAt[0], z - S.stopAt[1]) : siteNearD(S, x, z); }
 function siteW(S, x, z) { if (siteOff(S, x, z, S.rb + 260)) return 0; return 1 - smoothstep(S.rc, S.rb, siteDist(S, x, z)); }
 // the site a point lies in (or nearest to), with how far its fixed ground holds there (0..1)
 function siteAt(x, z) { let best = null, bw = 0; for (const S of SITES) { const w = siteW(S, x, z); if (w > bw) { bw = w; best = S; } } return best ? { S: best, w: bw } : null; }
@@ -93,6 +99,7 @@ function kestrelH(x, z) {
 // Gullscar: a headland of sheer cliffs pushing south into the bay; the coast itself is fixed for some way either side
 const GULL = { x: 5400 };
 function gullCoast(x) { return 360 + 240 * Math.exp(-Math.pow((x - GULL.x) / 190, 2)) + 14 * fbm(x / 70, 4.4, 2, 941) + 40 * fbm(x / 600, 2.2, 2, 942); }
+GULL.light = [GULL.x, gullCoast(GULL.x) - 34]; SITES.find(S => S.id === 'gullscar').stopAt = GULL.light; // (the lighthouse stands on the point, some 170 m south of the site's middle)
 function siteCoast(x, z) { let w = 1 - smoothstep(650, 1600, Math.abs(x - GULL.x)); if (w > 0) return lerp(z, gullCoast(x), w);
   if (QUIET) return z; w = 1 - smoothstep(650, 1600, Math.abs(x - FORT.x)); return w > 0 ? lerp(z, fortCoast(x), w) : z; } // (and the point Fort Merrow stands on: src/03_sites_star.js)
 function gullscarH(x, z) {
@@ -171,12 +178,12 @@ const Sites = {
     return false;
   },
   near(x, z) { if (!this.hash) { this.hash = new SHash(32); for (const c of this.cols) this.hash.add(c, [c.x0, c.z0, c.x1, c.z1]); } return this.hash.query(x - 6, z - 6, x + 6, z + 6); },
-  // the player comes within sight of a site: it goes on the map
+  // the player comes within sight of a site: it goes on the map. Returns the sites found just now (a journey stops later, nearer: Travel)
   update(x, z) {
     for (const S of SITES) if (S.lod) { const d = Math.hypot(x - S.x, z - S.z); for (const [o, r] of S.lod) o.visible = d < r; }
-    if (!G.player || G.area !== G.city) return null;
-    const found = G.flags.found || (G.flags.found = {}); let hit = null;
-    for (const S of SITES) if (!found[S.id] && (S.dist ? S.dist(x, z) : Math.hypot(x - S.x, z - S.z)) < S.discR) { found[S.id] = dayOf(G.time) + 1; hit = S; msg(`You have found ${S.name}: ${S.blurb}.`, 'district'); bigMsg(S.name.replace(/^the /, 'The '), 2.2); }
+    if (!G.player || G.area !== G.city) return [];
+    const found = G.flags.found || (G.flags.found = {}), hits = [];
+    for (const S of SITES) if (!found[S.id] && siteNearD(S, x, z) < S.discR) { found[S.id] = dayOf(G.time) + 1; hits.push(S); msg(`You have found ${S.name}: ${S.blurb}.`, 'district'); bigMsg(S.name.replace(/^the /, 'The '), 2.2); }
     if (this.glowMat) this.glowMat.opacity = isNight(G.time) ? 1 : 0;
     // the people of Mirrormere, about their doors by day
     const M = SITES[2], dm = Math.hypot(x - M.x, z - M.z);
@@ -192,7 +199,7 @@ const Sites = {
         return spawnNPC(G.city, { name: personName(r, g), look: { ...lookByWealth(r, g, 1.0), ...f.look }, gender: g, x: f.at[0], z: f.at[1], role: 'wander', wanderR: f.r, speed: 0.9, dialog: 'household', spriteKey: S.id + k, data: { site: S.id, trade: f.trade, lines: f.lines } }); });
       else if (d > S.rb && F) { for (const e of F) if (!e.removed) e.remove(); this.folk[S.id] = null; }
       if (F) { const night = isNight(G.time); for (const e of F) if (!e.dead) e.active = !night; } }
-    return hit;
+    return hits;
   },
 };
 
@@ -298,7 +305,7 @@ const SITE_BUILD = {
   },
   // the lighthouse at the tip of the headland, its keeper's cottage beside it
   gullscar(gb, S, H, area) {
-    const rng = new RNG(7501), lx = GULL.x, lz = gullCoast(GULL.x) - 34, y = H(lx, lz) - 0.5; S.clear = [[lx, lz, 12], [lx - 4, lz - 22, 12]];
+    const rng = new RNG(7501), [lx, lz] = GULL.light, y = H(lx, lz) - 0.5; S.clear = [[lx, lz, 12], [lx - 4, lz - 22, 12]];
     gb.tint = [1.15, 1.15, 1.12]; gb.cyl('plaster', lx, lz, 5.6, y, y + 36, 14, 4, 4); gb.tint = null; gb.cyl('roofRed', lx, lz, 5.65, y + 17, y + 22, 14, 3, 3); // a red band, to be known by from the sea
     gb.cyl('stone', lx, lz, 5.0, y - 1.5, y + 1.2, 14, 3, 3); gb.cyl('iron', lx, lz, 3.6, y + 36, y + 40, 10, 2, 2); gb.cone('roofRed', lx, lz, 5, y + 40, 5.5, 12, 3); gb.disc('flag', lx, y + 36, lz, 5.65, 14, 3);
     for (let wy = 4; wy < 34; wy += 5) if (wy < 16 || wy > 23) gb.quad('winB', [lx - 0.45, y + wy, lz + 5.63], [1, 0, 0], [0, 1, 0], 0.9, 1.4, 1, 1, { fixedUV: true });

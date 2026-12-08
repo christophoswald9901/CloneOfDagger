@@ -2997,29 +2997,35 @@ const Settle = {
    ===================================================================== */
 
 // rc: wholly fixed within this radius; rb: wholly generated beyond it. road: from the site out to where the generated tracks take over
+// discR: found (it goes on the map) within this of its middle. stopR: a journey on which it was found stops once within this, in plain
+// sight of it (measured by siteStopD: from stopAt where what one comes to see is not the middle, in local metres like the road)
 const SITES = [
-  { id: 'greywatch', name: 'Greywatch', kind: 'ruin', x: -2400, z: -2900, rc: 280, rb: 820, discR: 240, bare: 110,
+  { id: 'greywatch', name: 'Greywatch', kind: 'ruin', x: -2400, z: -2900, rc: 280, rb: 820, discR: 240, stopR: 90, bare: 110,
     blurb: 'the broken keep of Greywatch on its crag, abandoned since the Succession War',
     road: [[26, 26], [52, 50], [92, 82], [140, 112], [196, 140], [262, 168], [330, 202], [400, 246], [470, 300], [540, 360]] },
-  { id: 'stones', name: 'the Ninefold Stones', kind: 'stones', x: 3600, z: -5600, rc: 300, rb: 860, discR: 200, bare: 260,
+  { id: 'stones', name: 'the Ninefold Stones', kind: 'stones', x: 3600, z: -5600, rc: 300, rb: 860, discR: 200, stopR: 40, bare: 260, // (on its hilltop: from further down the brow hides all but the stones' tops)
     blurb: 'a ring of nine standing stones on a bare hilltop, older than any kingdom of the Bay',
     road: [[-14, 18], [-40, 52], [-80, 92], [-130, 128], [-196, 160], [-270, 196], [-344, 240], [-420, 290], [-500, 344]] },
-  { id: 'mirrormere', name: 'Mirrormere', kind: 'hamlet', x: -4600, z: -8200, rc: 560, rb: 1050, discR: 330, wl: 96,
+  { id: 'mirrormere', name: 'Mirrormere', kind: 'hamlet', x: -4600, z: -8200, rc: 560, rb: 1050, discR: 330, stopR: 110, stopAt: [205, 0], wl: 96, // (its middle is the lake's: the hamlet stands along the eastern shore)
     blurb: 'a fishing hamlet on the shore of a still mountain lake',
     road: [[280, 0], [318, 22], [350, 58], [372, 104], [396, 158], [430, 214], [474, 268], [530, 322], [596, 372], [670, 420]] },
-  { id: 'kestrel', name: 'Kestrel Tower', kind: 'tower', x: 1400, z: -11800, rc: 420, rb: 1100, discR: 260,
+  { id: 'kestrel', name: 'Kestrel Tower', kind: 'tower', x: 1400, z: -11800, rc: 420, rb: 1100, discR: 260, stopR: 80, stopAt: [-24, 6],
     blurb: 'a lonely watchtower that keeps the high pass between two peaks',
     road: [[14, 20], [8, 70], [-6, 130], [-14, 200], [-6, 280], [12, 360], [24, 440], [20, 530], [4, 620], [-10, 720], [-4, 820]] },
-  { id: 'gullscar', name: 'Gullscar Light', kind: 'light', x: 5400, z: 430, rc: 330, rb: 1100, discR: 260,
+  { id: 'gullscar', name: 'Gullscar Light', kind: 'light', x: 5400, z: 430, rc: 330, rb: 1100, discR: 260, stopR: 100, // (stopAt: the lighthouse, out on the point, below)
     blurb: 'the lighthouse on the Gullscar headland, which guides ships into the eastern bay',
     road: [[0, 130], [-10, 90], [-22, 50], [-40, 4], [-62, -50], [-80, -110], [-92, -180], [-96, -260], [-90, -340], [-70, -420]] },
 ];
-for (const S of SITES) S.road = S.road.map(([x, z]) => [S.x + x, S.z + z]);
+for (const S of SITES) { S.road = S.road.map(([x, z]) => [S.x + x, S.z + z]); if (S.stopAt) S.stopAt = [S.x + S.stopAt[0], S.z + S.stopAt[1]]; }
 
 // the distance to a site's centre, warped so its edge is not a circle (fixed noise: the same in every world)
 // a site laid along a line (S.box: its bounds, S.dist: its own distance) is told apart from the round ones
 function siteOff(S, x, z, m) { const b = S.box; return b ? x < b[0] - m || x > b[2] + m || z < b[1] - m || z > b[3] + m : Math.abs(x - S.x) > m || Math.abs(z - S.z) > m; }
 function siteDist(S, x, z) { const dx = x - S.x, dz = z - S.z, r = S.dist ? S.dist(x, z) : Math.hypot(dx, dz); if (r > S.rb + 260) return r; return r + 0.16 * S.rb * fbm(x / (S.rb * 0.6) + 31.7, z / (S.rb * 0.6), 2, 940 + S.x % 7); }
+// how far a point lies from a landmark for finding it (discR): from its middle, or by its own measure (the ridge: from its crest)
+function siteNearD(S, x, z) { return S.dist ? S.dist(x, z) : Math.hypot(x - S.x, z - S.z); }
+// and for stopping a journey in sight of it (stopR): the same, or from what one comes to see (S.stopAt), or by a measure of its own (S.stopD: a town's, from its walls)
+function siteStopD(S, x, z) { return S.stopD ? S.stopD(x, z) : S.stopAt ? Math.hypot(x - S.stopAt[0], z - S.stopAt[1]) : siteNearD(S, x, z); }
 function siteW(S, x, z) { if (siteOff(S, x, z, S.rb + 260)) return 0; return 1 - smoothstep(S.rc, S.rb, siteDist(S, x, z)); }
 // the site a point lies in (or nearest to), with how far its fixed ground holds there (0..1)
 function siteAt(x, z) { let best = null, bw = 0; for (const S of SITES) { const w = siteW(S, x, z); if (w > bw) { bw = w; best = S; } } return best ? { S: best, w: bw } : null; }
@@ -3082,6 +3088,7 @@ function kestrelH(x, z) {
 // Gullscar: a headland of sheer cliffs pushing south into the bay; the coast itself is fixed for some way either side
 const GULL = { x: 5400 };
 function gullCoast(x) { return 360 + 240 * Math.exp(-Math.pow((x - GULL.x) / 190, 2)) + 14 * fbm(x / 70, 4.4, 2, 941) + 40 * fbm(x / 600, 2.2, 2, 942); }
+GULL.light = [GULL.x, gullCoast(GULL.x) - 34]; SITES.find(S => S.id === 'gullscar').stopAt = GULL.light; // (the lighthouse stands on the point, some 170 m south of the site's middle)
 function siteCoast(x, z) { let w = 1 - smoothstep(650, 1600, Math.abs(x - GULL.x)); if (w > 0) return lerp(z, gullCoast(x), w);
   if (QUIET) return z; w = 1 - smoothstep(650, 1600, Math.abs(x - FORT.x)); return w > 0 ? lerp(z, fortCoast(x), w) : z; } // (and the point Fort Merrow stands on: src/03_sites_star.js)
 function gullscarH(x, z) {
@@ -3160,12 +3167,12 @@ const Sites = {
     return false;
   },
   near(x, z) { if (!this.hash) { this.hash = new SHash(32); for (const c of this.cols) this.hash.add(c, [c.x0, c.z0, c.x1, c.z1]); } return this.hash.query(x - 6, z - 6, x + 6, z + 6); },
-  // the player comes within sight of a site: it goes on the map
+  // the player comes within sight of a site: it goes on the map. Returns the sites found just now (a journey stops later, nearer: Travel)
   update(x, z) {
     for (const S of SITES) if (S.lod) { const d = Math.hypot(x - S.x, z - S.z); for (const [o, r] of S.lod) o.visible = d < r; }
-    if (!G.player || G.area !== G.city) return null;
-    const found = G.flags.found || (G.flags.found = {}); let hit = null;
-    for (const S of SITES) if (!found[S.id] && (S.dist ? S.dist(x, z) : Math.hypot(x - S.x, z - S.z)) < S.discR) { found[S.id] = dayOf(G.time) + 1; hit = S; msg(`You have found ${S.name}: ${S.blurb}.`, 'district'); bigMsg(S.name.replace(/^the /, 'The '), 2.2); }
+    if (!G.player || G.area !== G.city) return [];
+    const found = G.flags.found || (G.flags.found = {}), hits = [];
+    for (const S of SITES) if (!found[S.id] && siteNearD(S, x, z) < S.discR) { found[S.id] = dayOf(G.time) + 1; hits.push(S); msg(`You have found ${S.name}: ${S.blurb}.`, 'district'); bigMsg(S.name.replace(/^the /, 'The '), 2.2); }
     if (this.glowMat) this.glowMat.opacity = isNight(G.time) ? 1 : 0;
     // the people of Mirrormere, about their doors by day
     const M = SITES[2], dm = Math.hypot(x - M.x, z - M.z);
@@ -3181,7 +3188,7 @@ const Sites = {
         return spawnNPC(G.city, { name: personName(r, g), look: { ...lookByWealth(r, g, 1.0), ...f.look }, gender: g, x: f.at[0], z: f.at[1], role: 'wander', wanderR: f.r, speed: 0.9, dialog: 'household', spriteKey: S.id + k, data: { site: S.id, trade: f.trade, lines: f.lines } }); });
       else if (d > S.rb && F) { for (const e of F) if (!e.removed) e.remove(); this.folk[S.id] = null; }
       if (F) { const night = isNight(G.time); for (const e of F) if (!e.dead) e.active = !night; } }
-    return hit;
+    return hits;
   },
 };
 
@@ -3287,7 +3294,7 @@ const SITE_BUILD = {
   },
   // the lighthouse at the tip of the headland, its keeper's cottage beside it
   gullscar(gb, S, H, area) {
-    const rng = new RNG(7501), lx = GULL.x, lz = gullCoast(GULL.x) - 34, y = H(lx, lz) - 0.5; S.clear = [[lx, lz, 12], [lx - 4, lz - 22, 12]];
+    const rng = new RNG(7501), [lx, lz] = GULL.light, y = H(lx, lz) - 0.5; S.clear = [[lx, lz, 12], [lx - 4, lz - 22, 12]];
     gb.tint = [1.15, 1.15, 1.12]; gb.cyl('plaster', lx, lz, 5.6, y, y + 36, 14, 4, 4); gb.tint = null; gb.cyl('roofRed', lx, lz, 5.65, y + 17, y + 22, 14, 3, 3); // a red band, to be known by from the sea
     gb.cyl('stone', lx, lz, 5.0, y - 1.5, y + 1.2, 14, 3, 3); gb.cyl('iron', lx, lz, 3.6, y + 36, y + 40, 10, 2, 2); gb.cone('roofRed', lx, lz, 5, y + 40, 5.5, 12, 3); gb.disc('flag', lx, y + 36, lz, 5.65, 14, 3);
     for (let wy = 4; wy < 34; wy += 5) if (wy < 16 || wy > 23) gb.quad('winB', [lx - 0.45, y + wy, lz + 5.63], [1, 0, 0], [0, 1, 0], 0.9, 1.4, 1, 1, { fixedUV: true });
@@ -3357,7 +3364,7 @@ function hallForest(x, z) {
   return Math.max(fan, ring);
 }
 { const [sx, sz] = hallW(0, -30);
-  SITES.push({ id: 'halewood', name: 'Halewood House', kind: 'house', x: sx, z: sz, rc: 560, rb: 1050, discR: 520,
+  SITES.push({ id: 'halewood', name: 'Halewood House', kind: 'house', x: sx, z: sz, rc: 560, rb: 1050, discR: 520, stopR: 180,
     blurb: 'a great brick house of the new fashion, set square at the end of its avenue among clipped gardens and a long water',
     road: [[0, 468], [0, 520], [0, 580], [0, 640], [0, 700], [8, 760]].map(([a, b]) => hallW(a, b)),
     lane: [[0, 468], [0, 300], [0, 150], [0, 66]].map(([a, b]) => hallW(a, b)),   // the drive, for travel by road
@@ -3702,6 +3709,12 @@ function ridgeZoneD(x, z) {
   if (i < 0 || j < 0 || i >= F.ni - 1 || j >= F.nj - 1) return 1e9;
   const k = j * F.ni + i, D = F.D, u = fx - i, v = fz - j; return lerp(lerp(D[k], D[k + 1], u), lerp(D[k + F.ni], D[k + F.ni + 1], u), v);
 }
+// how far a point lies from the crest where the bank stands high: beside it, the same as ridgeZoneD; along the road, short of its low ends
+// (a journey along the crest stops some 300 m onto the bank, the valley falling away on either side, not in the wood before it begins)
+function ridgeStopD(x, z) {
+  const R = RIDGE, L = R.line, b = R.box; if (x < b[0] - 200 || x > b[2] + 200 || z < b[1] - 200 || z > b[3] + 200) return 1e9;
+  let d = 1e9; for (let q = R.hi[0]; q < R.hi[1]; q++) d = Math.min(d, segDist(x, z, L.X[q], L.Z[q], L.X[q + 1], L.Z[q + 1]).d); return d;
+}
 const smaxK = (a, b, k) => { if (k <= 0) return Math.max(a, b); const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.max(a, b) + h * h * k * 0.25; };
 const sminK = (a, b, k) => -smaxK(-a, -b, k);
 // the ground: the land, the bank raised on it (a cutting where the land stands above the crest), the ditch at its foot, the culvert's channel
@@ -3776,6 +3789,9 @@ function ridgeSetup() {
   let sc = 0, bm = -1e9, sa = 0, sb = L.len; for (let q = 0; q < L.n; q++) { const b = L.H[q] - ridgeLand(L.X[q], L.Z[q]); if (b > bm) { bm = b; sc = q * L.ds; } }
   for (let q = 0; q < L.n; q++) if (L.H[q] - ridgeLand(L.X[q], L.Z[q]) > 2) { sa = q * L.ds; break; }
   for (let q = L.n - 1; q >= 0; q--) if (L.H[q] - ridgeLand(L.X[q], L.Z[q]) > 2) { sb = q * L.ds; break; }
+  // where it stands 12 m or more above the land: a journey that found it stops in sight of that (ridgeStopD), not of its low ends in the wood
+  R.hi = [0, L.n - 1]; for (let q = 0; q < L.n; q++) if (L.H[q] - ridgeLand(L.X[q], L.Z[q]) > 12) { R.hi[0] = q; break; }
+  for (let q = L.n - 1; q >= 0; q--) if (L.H[q] - ridgeLand(L.X[q], L.Z[q]) > 12) { R.hi[1] = q; break; }
   const C0 = ridgeAt(sc); Object.assign(R, { sc, sa, sb, cx: C0.x, cz: C0.z, height: bm });
   // a flight of steps up each face beside the culvert: a slanting terrace cut into the face, from its foot to the crest (ridgeH lays it, the build its stones)
   const sp = (St, f) => { const q = ridgeAt(St.s0 + f * St.along), r = St.foot - f * St.run; return [q.x - q.tz * r * St.side, q.z + q.tx * r * St.side]; };
@@ -3790,9 +3806,9 @@ function ridgeSetup() {
   // the country's tracks take over from both (kept exactly as laid: the road runs down the middle of the crest)
   const e0 = ridgeAt(0), e1 = ridgeAt(L.len), crest = ev.map(p => p.slice()); crest.push([e1.x + e1.tx * 30, e1.z + e1.tz * 30]);
   const out = [[e0.x, e0.z], [e0.x - e0.tx * 30, e0.z - e0.tz * 30], [e0.x - e0.tx * 60, e0.z - e0.tz * 60]];
-  SITES.push({ id: 'ridge', name: "the Giant's Ridge", kind: 'bank', x: C0.x, z: C0.z, rc: 130, rb: 380, discR: 300, box: R.box, late: true, exact: true, wayKind: WAY.road,
+  SITES.push({ id: 'ridge', name: "the Giant's Ridge", kind: 'bank', x: C0.x, z: C0.z, rc: 130, rb: 380, discR: 300, stopR: 60, box: R.box, late: true, exact: true, wayKind: WAY.road,
     blurb: 'a great bank of earth that carries the road level across a wooded valley, thirty metres above its floor',
-    dist: ridgeZoneD, road: [[C0.x, C0.z]], roads: [crest, out], forest: ridgeForest, keep: ridgeKeep, earth: ridgeEarth });
+    dist: ridgeZoneD, stopD: ridgeStopD, road: [[C0.x, C0.z]], roads: [crest, out], forest: ridgeForest, keep: ridgeKeep, earth: ridgeEarth });
   SITE_H.ridge = ridgeH; R.setupMs = performance.now() - t0;
 }
 
@@ -4079,7 +4095,7 @@ const FORT_FIELDS = [[172, -505, 0.12, 52, 34, 'fWheat'], [168, -585, 0.12, 52, 
 // its road: from the glacis north along the spine of the point, east of the hill, inland (local, then the world's)
 const FORT_ROAD = [FT.R0, [FT.R0[0] + 7, FT.R0[1] - 24], [74, -214], [84, -262], [86, -318], [76, -380], [62, -446], [54, -516], [58, -592], [74, -668], [94, -746], [108, -826], [116, -910]];
 { const W = ([u, v]) => [FORT.x + u, FORT.z + v];
-  SITES.push({ id: 'fort', name: 'Fort Merrow', kind: 'fort', x: FORT.x, z: FORT.z, rc: 640, rb: 1100, discR: 330, late: true, quiet: true, exact: true, wayKind: WAY.road, own: [3600, 800],
+  SITES.push({ id: 'fort', name: 'Fort Merrow', kind: 'fort', x: FORT.x, z: FORT.z, rc: 640, rb: 1100, discR: 330, stopR: 200, late: true, quiet: true, exact: true, wayKind: WAY.road, own: [3600, 800],
     blurb: 'a star fort of five bastions at the end of a low point on the western shore, its brick walls rising from a moat the sea fills',
     road: FORT_ROAD.map(W),
     lane: [FT.R0, FT.B1o, FT.F1, FT.F2, [0, FT.Gm[1] - 6], [0, FT.Gm[1] + 1.5], [0, FT.cv - 0.5], [0, -FORT.PA + 2], [0, -12]].map(W),
@@ -8924,6 +8940,7 @@ for (const T of TOWNS) {
   const C = T.cfg, g = T.gates;
   const road = gg => { const out = []; for (let k = 0; k <= 8; k++) { const d = C.moat.off + C.moat.w + 14 + k * 80; out.push(T.w(gg.u + gg.nu * d, gg.v + gg.nv * d)); } return out; };
   SITES.push({ id: T.id, name: T.name, kind: 'town', town: T, x: T.x, z: T.z, rc: C.rc, rb: C.rb, discR: Math.max(C.A, C.B) + 260, blurb: C.blurb, farmed: true,
+    stopR: 80, stopD: (x, z) => T.rectOut(x, z), // (a journey stops some 50 m beyond the moat: measured from the walls, not the middle)
     road: road(g[0]), roads: g.map(road) });
   SITE_H[T.id] = (x, z) => T.groundH(x, z);
 }
@@ -12464,8 +12481,9 @@ const Touch = {
      tracks and the roads to the landmarks form one network)
    - straight towards a place picked on the map, across country
    - straight ahead, or along the road you stand on, until something stops you.
-   Any key, a tap on the banner, a landmark or a find on the way, danger,
-   water or a wall ends the journey.
+   Any key, a tap on the banner, a find on the way, danger, water or a wall
+   ends the journey; so does a landmark found on the way, once you come
+   within plain sight of it (it is found, and goes on the map, from further off).
    ===================================================================== */
 const Travel = {
   cur: null, graph: null, lookT: 0,
@@ -12523,13 +12541,13 @@ const Travel = {
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw); let best = -1, bs = -0.2;
     for (const j of g.A[k0]) { const dx = g.X[j] - g.X[k0], dz = g.Z[j] - g.Z[k0], l = Math.hypot(dx, dz) || 1, s = (dx * fx + dz * fz) / l; if (s > bs) { bs = s; best = j; } }
     if (best < 0) return null;
-    const pts = [[x, z], [g.X[k0], g.Z[k0]]]; let prev = k0, cur = best, len = 0;
+    const pts = [[x, z], [g.X[k0], g.Z[k0]]]; let prev = k0, cur = best, len = 0, ends = false;
     for (let n = 0; n < 6000; n++) {
       pts.push([g.X[cur], g.Z[cur]]); len += Math.hypot(g.X[cur] - g.X[prev], g.Z[cur] - g.Z[prev]);
-      const next = g.A[cur].filter(j => j !== prev); if (next.length !== 1 || len > 30000) break; // a fork, a junction, or the end
+      const next = g.A[cur].filter(j => j !== prev); if (next.length !== 1 || len > 30000) { ends = !next.length; break; } // a fork, a junction, or the end
       prev = cur; cur = next[0];
     }
-    return pts.length > 2 ? { pts, len, road: true } : null;
+    return pts.length > 2 ? { pts, len, road: true, ends } : null;
   },
 
   /* ---------- the journey ---------- */
@@ -12538,7 +12556,9 @@ const Travel = {
     if (G.flying) setFlying(false);
     if (rpgUI() && nearbyHostiles(30)) { msg('You cannot travel with enemies nearby.', 'bad'); return false; }
     const pts = o.pts.map(p => p.slice()), cum = [0]; for (let q = 1; q < pts.length; q++) cum.push(cum[q - 1] + Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]));
-    this.cur = { ...o, pts, cum, s: 0, seg: 0, t0: G.time, moved: 0, chk: { s: 0, t: 0 }, stuck: 0, detour: 0, detourT: 0, head: P.yaw }; this.paused = null;
+    // the landmarks found on this journey that it has yet to stop for: carried over when a stopped journey is taken up again, but not one you have walked up to meanwhile
+    const pend = (o.pend || []).filter(id => { const S = SITES.find(s => s.id === id); return S && siteStopD(S, P.pos.x, P.pos.z) >= S.stopR; });
+    this.cur = { ...o, pts, cum, pend, s: 0, seg: 0, t0: G.time, moved: 0, chk: { s: 0, t: 0 }, stuck: 0, detour: 0, detourT: 0, head: P.yaw }; this.paused = null;
     $('travelinfo').hidden = false; this.lookT = 0; this.lookOff = 0; this.banner();
     msg(o.resumed ? (o.mode === 'ahead' ? 'You go on.' : `You go on towards ${o.name}.`) : o.mode === 'ahead' ? 'You set off.' : `You set off ${o.road ? 'by road' : 'across country'} towards ${o.name}.`);
     return true;
@@ -12578,7 +12598,7 @@ const Travel = {
     for (let q = c.seg; q < Math.min(c.pts.length - 1, c.seg + 6); q++) { const [ax, az] = c.pts[q], [bx, bz] = c.pts[q + 1], r = segDist(P.pos.x, P.pos.z, ax, az, bx, bz); if (r.d < bd) { bd = r.d; bq = q; bs = c.cum[q] + r.t * (c.cum[q + 1] - c.cum[q]); } }
     c.seg = bq; c.s = Math.max(c.s, bs);
     const L = c.cum[c.cum.length - 1];
-    if (c.mode !== 'ahead' && L - c.s < 2.5) { this.stop(c.arrive || `You arrive at ${c.name}.`, 'good', false); return; }
+    if ((c.mode !== 'ahead' || c.road) && L - c.s < 2.5) { this.stop(c.mode === 'ahead' && c.held ? `You come upon ${c.held.name}.` : c.arrive || `You arrive at ${c.name}.`, 'good', false); return; } // (a road followed to a fork or its end has arrived too)
     // aim a few paces ahead along the way, so the bends are walked round, not cut zig-zag
     const look = Math.min(L, c.s + 7); let q = c.seg; while (q < c.cum.length - 2 && c.cum[q + 1] < look) q++;
     const f = (look - c.cum[q]) / ((c.cum[q + 1] - c.cum[q]) || 1), tx = lerp(c.pts[q][0], c.pts[q + 1][0], f), tz = lerp(c.pts[q][1], c.pts[q + 1][1], f);
@@ -12602,11 +12622,20 @@ const Travel = {
     c.chk.t += h; if (c.chk.t > 2.5) { const prog = c.s - c.chk.s; c.chk = { s: c.s, t: 0 };
       if (prog < spd * 2.5 * 0.3) { c.stuck++; if (c.stuck > 6) { this.stop('Your way is blocked.'); return; } c.detour = (c.stuck % 2 ? 1 : -1) * 1.25; c.detourT = 2 + 2.5 * c.stuck; } // walk along it, one way then further the other, looking for a gap or a gate
       else c.stuck = Math.max(0, c.stuck - 1); }
-    // something worth stopping for
-    const site = Sites.update(P.pos.x, P.pos.z); if (site && this.cur) { this.stop(`You come upon ${site.name}.`, 'good'); return; }
+    // something worth stopping for. A landmark is found from afar and goes on the map, but the journey goes on until it comes within plain
+    // sight of it (S.stopR), and stops there once: not at all if the way never comes so close, nor short of it if the journey ends there anyway
+    for (const S of Sites.update(P.pos.x, P.pos.z)) c.pend.push(S.id);
+    for (let i = 0; i < c.pend.length; i++) { const S = SITES.find(s => s.id === c.pend[i]); if (siteStopD(S, P.pos.x, P.pos.z) >= S.stopR) continue;
+      c.pend.splice(i--, 1); if (this.endsAt(c, S)) { c.held = S; continue; }
+      this.stop(`You come upon ${S.name}.`, 'good'); return; }
     const poi = POI.update(P.pos.x, P.pos.z); if (poi && this.cur && poi.kind !== 'village' && poi.kind !== 'hamlet') { this.stop(`You come upon ${poi.name}.`, 'good'); return; } // (a village or a hamlet on the way goes on the map without stopping you)
     if (rpgUI() && nearbyHostiles(35)) { this.stop('Something stirs nearby. You stop.', 'bad'); return; }
     
+  },
+  // a journey that ends at a landmark anyway (at its road's end, or in sight of it, or a little further on) is not stopped short of it
+  endsAt(c, S) {
+    if (c.mode === 'ahead' && !c.road) return false; const e = c.pts[c.pts.length - 1];
+    return c.cum[c.cum.length - 1] - c.s < 100 || siteStopD(S, e[0], e[1]) < S.stopR + 40 || Math.hypot(e[0] - S.road[0][0], e[1] - S.road[0][1]) < 30;
   },
   banner() {
     const c = this.cur; if (!c) return; const L = c.cum[c.cum.length - 1], left = Math.max(0, L - c.s);
@@ -12621,21 +12650,21 @@ const Travel = {
   watchPaused() { const p = this.paused; if (!p) return; const P = G.player; if (!P || G.area !== G.city || Math.hypot(P.pos.x - p.x, P.pos.z - p.z) > 150) this.clearPaused(); else $('travelinfo').hidden = !!G.uiOpen || !!G.mapOpen; },
   resume() {
     const p = this.paused; if (!p) return false; const P = G.player, c = p.c; this.clearPaused();
-    if (c.mode !== 'ahead') { const g = c.pts[c.pts.length - 1], ok = this.toward(g[0], g[1], c.name, c.mode === 'road', true); return ok; }
+    if (c.mode !== 'ahead') { const g = c.pts[c.pts.length - 1], ok = this.toward(g[0], g[1], c.name, c.mode === 'road', true, c.pend); return ok; }
     let bq = 0, bd = 1e9; for (let q = 0; q < c.pts.length - 1; q++) { const r = segDist(P.pos.x, P.pos.z, c.pts[q][0], c.pts[q][1], c.pts[q + 1][0], c.pts[q + 1][1]); if (r.d < bd) { bd = r.d; bq = q; } }
-    return this.start({ mode: c.mode, road: c.road, name: c.name, arrive: c.arrive, resumed: true, pts: [[P.pos.x, P.pos.z], ...c.pts.slice(bq + 1)] });
+    return this.start({ mode: c.mode, road: c.road, name: c.name, arrive: c.arrive, resumed: true, pend: c.pend, held: c.held, pts: [[P.pos.x, P.pos.z], ...c.pts.slice(bq + 1)] });
   },
 
   /* ---------- the ways to set off ---------- */
-  toward(x, z, name, byRoad, resumed = false) {
+  toward(x, z, name, byRoad, resumed = false, pend = null) {
     const P = G.player;
-    if (!byRoad) return this.start({ mode: 'straight', pts: [[P.pos.x, P.pos.z], [x, z]], name, road: false, resumed });
+    if (!byRoad) return this.start({ mode: 'straight', pts: [[P.pos.x, P.pos.z], [x, z]], name, road: false, resumed, pend });
     const r = this.route(P.pos.x, P.pos.z, x, z); if (!r) { msg('There is no road there that you know of.'); return false; }
-    return this.start({ mode: 'road', pts: r.pts, name, road: r.road, resumed });
+    return this.start({ mode: 'road', pts: r.pts, name, road: r.road, resumed, pend });
   },
   ahead(followRoad) {
     const P = G.player;
-    if (followRoad) { const r = this.roadAhead(P.pos.x, P.pos.z, P.yaw); if (!r) { msg('There is no road here to follow.'); return false; } return this.start({ mode: 'ahead', pts: r.pts, road: true, name: 'the road', arrive: 'The road forks here.' }); }
+    if (followRoad) { const r = this.roadAhead(P.pos.x, P.pos.z, P.yaw); if (!r) { msg('There is no road here to follow.'); return false; } return this.start({ mode: 'ahead', pts: r.pts, road: true, name: 'the road', arrive: r.ends ? 'The road ends here.' : 'The road forks here.' }); }
     const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
     return this.start({ mode: 'ahead', pts: [[P.pos.x, P.pos.z], [P.pos.x + fx * 30000, P.pos.z + fz * 30000]], road: false, name: 'on' });
   },
@@ -13897,7 +13926,7 @@ function boot(hotData) {
   if (hotData && hotData.v && hotData.player) { loadGame(hotData); }
   else toTitle();
   requestAnimationFrame(frame);
-  window.__game = { FORT, FT, fortH, fortNat, fortField, fortDC, fortShore, fsd, wildFooting, terrainSlope, Survey, RG, RG_N, RG_KEYS, REGION, RP, RELIEF, RLAY, reliefAt, reliefLayers, regionShape, regionW, regionRaw, regionKind, regionIs, mereAt, torNear, fenBase, World, RIDGE, RQ, ridgeNear, ridgeAt, ridgeLand, RIM, homeOut, inBreach, homePassD, terrainLegacy: (x, z) => homePlan(() => terrainRaw(x, z)), homePlan, EDGES, rimDist, rimDist0, edgeFeat, rimEval, drainDir, tileI, tileJ, Settle, obbCorners, landAt, wildHeath, HALL, hallW, hallL, hallWet, siteWild, TOWNS, Music, Wild, LAND, SITES, Sites, siteWeight, coastZ, Travel, POI, Roads, terrainRaw, terrainBase, riverNear, routeWild, wildCult, G, UI, Quests, SFX, Input, MapView, loadGame, saveGame, beginNewGame, setArea, tryEnter, enterBuilding, spawnEnemy, interact, startAttack, startCast, carriageRoutes, travelBy, Touch, districtAt, setFlying, settings, terrainH, groundAt, collide, keepAshore, insideCity, toggleSheathe, THREE, camera: () => camera, renderer: () => renderer };
+  window.__game = { FORT, FT, fortH, fortNat, fortField, fortDC, fortShore, fsd, wildFooting, terrainSlope, Survey, RG, RG_N, RG_KEYS, REGION, RP, RELIEF, RLAY, reliefAt, reliefLayers, regionShape, regionW, regionRaw, regionKind, regionIs, mereAt, torNear, fenBase, World, RIDGE, RQ, ridgeNear, ridgeAt, ridgeLand, RIM, homeOut, inBreach, homePassD, terrainLegacy: (x, z) => homePlan(() => terrainRaw(x, z)), homePlan, EDGES, rimDist, rimDist0, edgeFeat, rimEval, drainDir, tileI, tileJ, Settle, obbCorners, landAt, wildHeath, HALL, hallW, hallL, hallWet, siteWild, TOWNS, Music, Wild, LAND, SITES, Sites, siteWeight, coastZ, Travel, POI, Roads, terrainRaw, terrainBase, riverNear, routeWild, wildCult, G, UI, Quests, SFX, Input, MapView, loadGame, saveGame, beginNewGame, setArea, tryEnter, enterBuilding, spawnEnemy, interact, startAttack, startCast, carriageRoutes, travelBy, Touch, districtAt, setFlying, settings, terrainH, groundAt, collide, keepAshore, insideCity, toggleSheathe, THREE, camera: () => camera, renderer: () => renderer, siteNearD, siteStopD, SEA, MERE };
 }
 const _start = (data) => boot(data);
 const _hot = (() => { try { return window.claude && window.claude.hot; } catch (e) { return null; } })();
