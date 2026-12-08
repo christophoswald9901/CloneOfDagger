@@ -82,9 +82,14 @@ const G = {
 const SETTINGS_KEY = 'onecity_aldhaven_settings', OLD_SETTINGS_KEY = 'onecity_daggerfall_settings'; // (settings and saves made under the old name are still read)
 const SAVE_KEY = 'onecity_aldhaven_save', OLD_SAVE_KEY = 'onecity_daggerfall_save';
 const NEWS_KEY = 'onecity_aldhaven_news'; // the newest entry of What's new this device has seen
-const settings = { pixelScale: 0, sens: 1, music: 0.5, musicPauses: true, sfx: 0.8, fov: 70, invertY: false, touch: 0, touchSize: 1, showRPG: false, travelSpeed: 20, dbgFly: false, dbgStamina: false, dbgNoFall: true, dbgNoClip: false };
+const settings = { pixelScale: 0, sens: 1, music: 0.5, musicPauses: true, sfx: 0.8, fov: 70, invertY: false, touch: 0, touchSize: 1, showRPG: false, travelSpeed: 20, dbgFly: false, dbgStamina: false, dbgNoFall: true, dbgNoClip: false, homeHalf: false };
 // the minimalist interface hides character stats and combat until Settings → Interface turns them back on
 const rpgUI = () => !!settings.showRPG;
+// the home country at half its spacing (2026-12-08, built beside today's for the user to choose): ?home=half, or Settings → Debug (which
+// takes effect when the page is next loaded; ?home=base overrides it). Its hills, ranges and valleys stand half as far apart, and so do
+// its villages, hamlets and small places; Aldhaven, Corrinvale, the landmarks and the mountains round it stay where they are
+const HOME_HALF = (() => { try { const q = new URLSearchParams(location.search).get('home'); if (q) return q === 'half'; const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); return !!(s && s.homeHalf); } catch (e) { return false; } })();
+const HOME_KIND = HOME_HALF ? 'half' : 'base';
 function loadSettings() {
   try { const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || localStorage.getItem(OLD_SETTINGS_KEY) || 'null'); if (s) Object.assign(settings, s); } catch (e) { /* storage unavailable */ }
 }
@@ -2039,40 +2044,68 @@ function worldMats(area, defs) {
 const POI_KINDS = {
   shrine: { name: 'a wayside shrine', r: 7 }, cart: { name: 'a broken-down cart', r: 6 }, camp: { name: "a hunters' camp", r: 9 },
   hut: { name: "a woodcutter's hut", r: 9 }, hamlet: { name: 'a hamlet', r: 70 }, village: { name: 'a village', r: 110 }, ruin: { name: 'an abandoned cottage', r: 10 }, well: { name: 'an old well', r: 5 },
-  cairn: { name: 'a burial cairn', r: 6 }, dolmen: { name: 'an ancient dolmen', r: 6 }, stone: { name: 'a lone standing stone', r: 4 }, oak: { name: 'a great old oak', r: 9 },
+  fold: { name: 'a sheepfold', r: 9 }, cairn: { name: 'a burial cairn', r: 6 }, dolmen: { name: 'an ancient dolmen', r: 6 }, stone: { name: 'a lone standing stone', r: 4 }, oak: { name: 'a great old oak', r: 9 },
+  mill: { name: 'a windmill', r: 9 }, cross: { name: 'a wayside cross', r: 5 }, // (only where they stand close: beyond home, and in the halved home)
 };
 const POI = {
-  list: [], hash: new Map(), HC: 700, discR: 55,
+  list: [], hash: new Map(), HC: 700, HCB: 350, discR: 55, // (HCB: the cell beyond the home country, where they stand half as far apart since 2026-12-08)
   // one chance in each cell of a coarse grid; what stands there follows the ground
   // the villages and hamlets come from the settlement plan (Settle): their houses, greens and fields are laid out there
   hamletNear(x, z, r) { return Settle.near(x, z, r); },
   housesIn(x0, z0, x1, z1) { return Settle.housesIn(x0, z0, x1, z1); },
   // the places of one country (each stands in the country its point lies in)
-  plan(K) {
-    const C = this.HC, home = K.home; if (home) { this.list = []; this.hash = new Map(); }
+  plan(K) { const g = this.planGen(K); while (!g.next().done); },
+  *planGen(K) {
+    const home = K.home, near = home && !HOME_HALF, C = near ? this.HC : this.HCB, pre = !home ? 'q' : HOME_HALF ? 'r' : 'p'; if (home) { this.list = []; this.hash = new Map(); } // (the halved home's are as close set as those beyond it, and named apart from today's)
     for (const H of K.settle.list) { const p = { id: H.id, kind: H.kind, name: `the ${H.kind} of ${H.name}`, x: H.x, z: H.z, ang: 0, r: POI_KINDS[H.kind].r, hamlet: H, K }; this.list.push(p); this.addHash(p); }
     for (let i = Math.floor(K.x0 / C); i <= Math.floor(K.x1 / C); i++) for (let j = Math.floor(K.z0 / C); j <= Math.floor(K.z1 / C); j++) {
+      if (!home && World.due()) yield;
       if (_h2(i, j, 6001 + WSEED) > 0.42) continue;
-      for (let t = 0; t < 4; t++) {
+      // where they stand close (beyond home), the one of the cell's four spots that shows best: on a rise, or a little off a way
+      let tries = [0, 1, 2, 3]; if (!near) { const sc = tries.map(t => { const x = (i + 0.15 + 0.7 * _h2(i, j, 6002 + t + WSEED)) * C, z = (j + 0.15 + 0.7 * _h2(i, j, 6010 + t + WSEED)) * C, h = terrainRaw(x, z);
+        let m = 0; for (let a = 0; a < 6; a++) m += terrainRaw(x + 60 * Math.cos(a * 1.047), z + 60 * Math.sin(a * 1.047)) / 6; const td = Wild.trackD(x, z); return clamp(h - m, -4, 6) + (td > 25 && td < 100 ? 5 : td > 20 && td < 160 ? 2 : 0); });
+        tries.sort((a, b) => sc[b] - sc[a]); }
+      for (const t of tries) {
         const x = (i + 0.15 + 0.7 * _h2(i, j, 6002 + t + WSEED)) * C, z = (j + 0.15 + 0.7 * _h2(i, j, 6010 + t + WSEED)) * C;
         if (!home && (x < K.x0 || x >= K.x1 || z < K.z0 || z >= K.z1)) continue;
-        if (Math.hypot(x, z) < 1100 || (home ? rimDist(x, z) : rimEval(K.i, K.j, x, z) - 350) < 1600 || coastZ(x) - z < 80 || siteWeight(x, z) > 0 || this.hamletNear(x, z, 260)) continue;
+        if (Math.hypot(x, z) < 1100 || (home ? rimDist(x, z) : rimEval(K.i, K.j, x, z) - 350) < (near ? 1600 : 900) || coastZ(x) - z < 80 || siteWeight(x, z) > 0 || this.hamletNear(x, z, near ? 260 : 130)) continue; // (clear of the villages, hamlets and farms: where they stand closer, by half as much)
         const h = terrainRaw(x, z); if (h < SEA + 3) continue;
         const sl = Math.hypot(terrainRaw(x + 6, z) - terrainRaw(x - 6, z), terrainRaw(x, z + 6) - terrainRaw(x, z - 6)) / 12; if (sl > 0.22) continue;
         if (riverNear(x, z, 40)) continue;
         const tD = Wild.trackD(x, z), fm = Wild.env.forestMask(x, z, h), TL = wildTreeLine(x, z), u = _h2(i, j, 6020 + WSEED);
         if (tD < 14) continue; // not on the track itself
         let kind;
-        if (h > TL - 30) kind = u < 0.55 ? 'cairn' : u < 0.8 ? 'stone' : 'dolmen';
-        else if (tD < 70) kind = u < 0.45 ? 'shrine' : u < 0.75 ? 'cart' : 'well';
+        if (h > TL - 30) kind = !near && u < 0.3 ? 'fold' : u < 0.55 ? 'cairn' : u < 0.8 ? 'stone' : 'dolmen';
+        else if (tD < 70) kind = near ? (u < 0.45 ? 'shrine' : u < 0.75 ? 'cart' : 'well') : u < 0.35 ? 'cross' : u < 0.6 ? 'shrine' : u < 0.8 ? 'cart' : 'well';
         else if (fm > 0.5) kind = u < 0.5 ? 'hut' : 'camp';
-        else if (wildHeath(x, z, h) > 0.4) kind = u < 0.5 ? 'dolmen' : u < 0.8 ? 'stone' : 'cairn';
+        else if (!near && u < 0.7 && fm < 0.3 && (() => { let m = 0; for (let a = 0; a < 6; a++) m += terrainRaw(x + 60 * Math.cos(a * 1.047), z + 60 * Math.sin(a * 1.047)) / 6; return h - m > 2; })()
+          && K.settle.list.some(S => S.kind === 'village' && Math.hypot(S.x - x, S.z - z) < 1500) && !this.list.some(q => q.K === K && q.kind === 'mill' && Math.hypot(q.x - x, q.z - z) < 1800)) kind = 'mill'; // a village's windmill on a rise near it, seen from far off
+        else if (!near && u < 0.75 && fm < 0.3 && (S => { if (!S.USE) return false; const a = Math.round((x - S.X0) / S.C), b = Math.round((z - S.Z0) / S.C); return a >= 0 && b >= 0 && a < S.NI && b < S.NJ && S.USE[b * S.NI + a] === 1; })(K.settle)) kind = 'fold'; // (on the grazing, where the places stand close: the flocks' folds)
+        else if (wildHeath(x, z, h) > 0.4) kind = !near && u < 0.3 ? 'fold' : u < 0.5 ? 'dolmen' : u < 0.8 ? 'stone' : 'cairn';
         else kind = u < 0.35 ? 'ruin' : u < 0.55 ? 'oak' : u < 0.7 ? 'camp' : u < 0.85 ? 'well' : 'stone';
-        const p = { id: `p${i}_${j}`, kind, name: POI_KINDS[kind].name, x, z, ang: _h2(i, j, 6030) * Math.PI * 2, r: POI_KINDS[kind].r, K };
-        if (kind === 'cart' || kind === 'shrine') { const tp = Wild.trackPtsNear(x - 90, z - 90, x + 90, z + 90, 2); let bd = 1e9, b = null; for (const q of tp) { const d = Math.hypot(q[0] - x, q[1] - z); if (d < bd) { bd = d; b = q; } } if (b) p.ang = Math.atan2(b[0] - x, b[1] - z); } // facing the way
+        const p = { id: `${pre}${i}_${j}`, kind, name: POI_KINDS[kind].name, x, z, ang: _h2(i, j, 6030) * Math.PI * 2, r: POI_KINDS[kind].r, K }; if (!near && kind === 'ruin') p.gable = true; if (!near && kind === 'stone') p.tall = true; // (where they stand close, made to be seen over the fields: a ruin's gable end still standing, a taller stone)
+        if (kind === 'cart' || kind === 'shrine' || kind === 'cross') { const tp = Wild.trackPtsNear(x - 90, z - 90, x + 90, z + 90, 2); let bd = 1e9, b = null; for (const q of tp) { const d = Math.hypot(q[0] - x, q[1] - z); if (d < bd) { bd = d; b = q; } } if (b) p.ang = Math.atan2(b[0] - x, b[1] - z); } // facing the way
         this.list.push(p); this.addHash(p); break;
       }
     }
+    // beside the ways, where the places stand close: a wayside cross, shrine, well or cart wherever some 450 m of a way would pass none
+    // within 150 m (the cells above put most of them off the ways, so walking a way you passed one only every 3 or 4 km)
+    if (!near) for (let ti = 0; ti < K.ways.tracks.length; ti++) { const t = K.ways.tracks[ti]; if (t.lane || t.length < 60) continue; let run = 0;
+      for (let q = 6; q < t.length - 6; q += 4) {
+        if (!home && q % 80 === 6 && World.due()) yield;
+        const [px, pz] = t[q]; run += Math.hypot(px - t[q - 4][0], pz - t[q - 4][1]);
+        if (this.near(px, pz, 150).some(o => o.K === K && o.kind !== 'hamlet' && o.kind !== 'village')) { run = 0; continue; } // (the country's own: its plan must not hang on which neighbour was planned first) if (run < 450) continue;
+        if (!home && (px < K.x0 || px >= K.x1 || pz < K.z0 || pz >= K.z1)) continue;
+        const a = t[q - 4], b = t[q + 4], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l, u = _h2(Math.round(px), Math.round(pz), 6040 + WSEED), sd = u < 0.5 ? 1 : -1;
+        let done = null;
+        for (const [s, off] of [[sd, 22], [sd, 32], [-sd, 22], [-sd, 32], [sd, 45], [-sd, 45]]) { const x = px + nx * off * s, z = pz + nz * off * s;
+          if (Math.max(Math.abs(x), Math.abs(z)) - TG.R < 200 || TOWNS.some(Tn => Tn.rectOut(x, z) - Tn.cfg.moat.off - Tn.cfg.moat.w < 150) || (home ? rimDist(x, z) : rimEval(K.i, K.j, x, z) - 350) < 900 || coastZ(x) - z < 80 || siteWeight(x, z) > 0 || this.hamletNear(x, z, 60)) continue; // (clear of the city's and the towns' own ground; a cross may stand at a farm's gate)
+          const h = terrainRaw(x, z); if (h < SEA + 3) continue;
+          if (Math.hypot(terrainRaw(x + 6, z) - terrainRaw(x - 6, z), terrainRaw(x, z + 6) - terrainRaw(x, z - 6)) / 12 > 0.22 || riverNear(x, z, 40) || Wild.trackD(x, z) < 14) continue;
+          const v = _h2(Math.round(px), Math.round(pz), 6041 + WSEED), kind = h > wildTreeLine(x, z) - 30 ? 'cairn' : v < 0.4 ? 'cross' : v < 0.62 ? 'shrine' : v < 0.8 ? 'well' : v < 0.9 ? 'cart' : 'stone';
+          done = { id: `${pre}w${K.i}_${K.j}_${ti}_${q}`, kind, name: POI_KINDS[kind].name, x, z, ang: Math.atan2(px - x, pz - z), r: POI_KINDS[kind].r, K }; if (kind === 'stone') done.tall = true; break; }
+        if (done) { this.list.push(done); this.addHash(done); run = 0; }
+      } }
   },
   forget(K) { this.list = this.list.filter(p => p.K !== K); this.hash = new Map(); for (const p of this.list) this.addHash(p); },
   addHash(p) { const k = Math.floor(p.x / this.HC) * 100003 + Math.floor(p.z / this.HC); let l = this.hash.get(k); if (!l) this.hash.set(k, l = []); l.push(p); },
@@ -2123,18 +2156,45 @@ const POI = {
         makeBuilding(area, gb, rng, { fp: { x0: -3, z0: -2.5, x1: 3, z1: 2.5 }, stories: 1, h: 2.7, style: 'wood', roof: 'gable', roofKey: 'roofThatch', roofTint: [0.9, 0.85, 0.75], doorT: 0.5, found: 0.8, chimney: 1, winRate: 0.5, wealth: 0.4 });
         gb.xf = null; for (let k = 0; k < 4; k++) box(rng.range(4, 6), rng.range(-2, 2), rng.range(0, 3), y0 - 0.1, -0.25, 0, -1.2, 0.25, 0.5, 1.2, 'woodDark'); // a log pile
         break; }
-      case 'ruin': { const pts = [[-4, -3], [4, -3], [4, 3], [-4, 3]].map(([a, b]) => at(a, b)); for (let k = 0; k < 4; k++) ruinWall(gb, area, hAt, ...pts[k], ...pts[(k + 1) % 4], 0.6, 3.6, 0.7, k * 3.3 + p.x, rng, k === 2 ? 1 : -1);
+      case 'ruin': { const pts = [[-4, -3], [4, -3], [4, 3], [-4, 3]].map(([a, b]) => at(a, b)); for (let k = 0; k < 4; k++) if (!(p.gable && k === 1)) ruinWall(gb, area, hAt, ...pts[k], ...pts[(k + 1) % 4], 0.6, 3.6, 0.7, k * 3.3 + p.x, rng, k === 2 ? 1 : -1);
+        if (p.gable) { const [wx, wz] = at(4, 0), y = Math.min(hAt(...pts[1]), hAt(...pts[2]), hAt(wx, wz)) - 0.6, T = 0.35; gb.setXf(wx, wz, p.ang, y); // the east gable: the wall to the eaves, and its peak
+          gb.box(-T, 0, -3.1, T, 4.9, 3.1, { side: 'stone', top: 'stone' }, 3, 3); for (const s of [-1, 1]) { gb.quad4('stone', [s * T, 4.9, -3.1], [s * T, 4.9, 3.1], [s * T, 7.6, 0.2], [s * T, 7.6, -0.2], [0, 1.6], [2, 1.6], [1.1, 2.5], [0.9, 2.5], [s, 0, 0]);
+            gb.quad4('stone', [-T, 4.9, s * 3.1], [T, 4.9, s * 3.1], [T, 7.6, s * 0.2], [-T, 7.6, s * 0.2], [0, 1.6], [0.25, 1.6], [0.25, 2.5], [0, 2.5], [0, 0.7, s]); } gb.xf = null;
+          col(4, 0, 0, T, 3.1, y - 1, y + 7.6); }
         const [tx, tz] = at(rng.range(-6, 6), rng.range(5, 8)); fl.dead.push([tx, hAt(tx, tz) - 0.15, tz, rng.range(0.9, 1.2)]); cols.push({ x0: tx - 0.35, z0: tz - 0.35, x1: tx + 0.35, z1: tz + 0.35, y0: y0 - 1, y1: y0 + 8 });
         for (let k = 0; k < 6; k++) { const [bx, bz] = at(rng.range(-6, 6), rng.range(-5, 5)); fl[rng.chance(0.5) ? 'bush' : 'bushB'].push([bx, hAt(bx, bz) - 0.1, bz, rng.range(0.6, 1)]); }
         break; }
       case 'well': { const [wx, wz] = at(0, 0); gb.cyl('stone', wx, wz, 0.95, y0 - 0.4, y0 + 0.8, 9, 2, 2); gb.disc('water', wx, y0 + 0.4, wz, 0.8, 9, 2);
         box(-1.1, 0, 0, y0, -0.08, 0, -0.08, 0.08, 2.2, 0.08, 'woodDark'); box(1.1, 0, 0, y0, -0.08, 0, -0.08, 0.08, 2.2, 0.08, 'woodDark'); box(0, 0, 0, y0 + 2.1, -1.2, 0, -0.07, 1.2, 0.12, 0.07, 'woodDark');
         box(0, 0, 0, y0 + 2.2, -1.3, 0, -0.75, 1.3, 0.12, 0.75, { side: 'woodDark', top: 'roofThatch' }); siteCol(area, wx, wz, 0, 1, 1, y0 - 1, y0 + 0.8); break; }
+      case 'mill': { // a post mill: its body turned on a great post to face the wind, its four sails spread
+        const [wx, wz] = at(0, 0), tl = _h2(Math.round(p.x), Math.round(p.z), 6120) * 1.5;
+        for (const a of [0, Math.PI / 2]) { gb.setXf(wx, wz, p.ang + a + 0.785, y0); gb.box(-2.6, -0.4, -0.22, 2.6, 0.3, 0.22, 'woodDark', 1, 1); } // the cross-trees
+        gb.xf = null; gb.cyl('woodDark', wx, wz, 0.34, y0, y0 + 3.3, 6, 1, 2);
+        gb.setXf(wx, wz, p.ang, y0); gb.box(-1.7, 3.1, -2.0, 1.7, 7.6, 2.0, { side: 'wood', top: null, bottom: 'woodDark' }, 2, 2); // the body, weatherboarded
+        for (const s of [-1, 1]) { gb.quad4('woodDark', [s * 1.9, 7.5, -2.2], [s * 1.9, 7.5, 2.2], [0, 8.9, 2.2], [0, 8.9, -2.2], [0, 0], [2.2, 0], [2.2, 1.2], [0, 1.2], [s, 1, 0]); // its roof, and the gables under it
+          gb.tri('wood', [-1.7, 7.6, s * 2.0], [1.7, 7.6, s * 2.0], [0, 8.8, s * 2.0], [0, 0], [1.7, 0], [0.85, 0.6], [0, 0, s]); }
+        gb.box(-0.5, 1.2, -4.6, 0.5, 1.35, -2.0, 'woodDark', 1, 1); // the ladder's foot, and the tail pole that turns it
+        const hy = 6.6, hz = 2.35; gb.box(-0.35, hy - 0.35, 2.0, 0.35, hy + 0.35, 2.7, 'woodDark', 1, 1); // the windshaft's end
+        for (let k = 0; k < 4; k++) { const a = tl + k * Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a), P = (r, s) => [ca * r - sa * s, hy + sa * r + ca * s, hz];
+          for (const hn of [[0, 0, 1], [0, 0, -1]]) { gb.quad4('woodDark', P(0, -0.12), P(8.8, -0.12), P(8.8, 0.12), P(0, 0.12), [0, 0], [4, 0], [4, 0.1], [0, 0.1], hn); // the stock
+            gb.quad4('cloth', P(1.6, 0.18), P(8.4, 0.18), P(8.4, 1.55), P(1.6, 1.55), [0, 0], [3, 0], [3, 1], [0, 1], hn); } } // the sail
+        gb.xf = null; col(0, 0, 0, 2.6, 2.6, y0 - 1, y0 + 8.9); break; }
+      case 'cross': // a wayside cross of stone on two steps, its arms across the way
+        box(0, 0, 0, y0 - 0.4, -1.1, 0, -1.1, 1.1, 0.75, 1.1, { side: 'stone', top: 'stoneLight' }); box(0, 0, 0, y0 + 0.35, -0.7, 0, -0.7, 0.7, 0.75, 0.7, { side: 'stone', top: 'stoneLight' });
+        box(0, 0, 0, y0 + 1.1, -0.19, 0, -0.19, 0.19, 3.6, 0.19, 'stoneLight'); box(0, 0, 0, y0 + 3.45, -0.85, 0, -0.17, 0.85, 0.36, 0.17, 'stoneLight'); col(0, 0, 0, 1.1, 1.1, y0 - 1, y0 + 4.7); break;
       case 'cairn': for (let k = 0; k < 9; k++) { const s = 1.5 - k * 0.13, a = k * 2.4, r = k < 6 ? 0.9 * (1 - k / 6) : 0; boulder(gb, 'boulder', p.x + Math.cos(a) * r, y0 + k * 0.32, p.z + Math.sin(a) * r, s * 0.65, rng); }
         siteCol(area, p.x, p.z, 0, 1.2, 1.2, y0 - 1, y0 + 2.6); break;
       case 'dolmen': box(-1.1, 0, 0, y0 - 0.4, -0.35, 0, -0.7, 0.35, 2.0, 0.7, 'rock'); box(1.1, 0, 0, y0 - 0.4, -0.35, 0, -0.7, 0.35, 2.0, 0.7, 'rock'); box(0, -0.6, 0, y0 - 0.4, -0.4, 0, -0.5, 0.4, 1.7, 0.5, 'rock');
         box(0, 0, 0.08, y0 + 1.6, -1.7, 0, -1.1, 1.7, 0.55, 1.1, 'rock'); col(-1.1, 0, 0, 0.35, 0.7, y0 - 1, y0 + 2.2); col(1.1, 0, 0, 0.35, 0.7, y0 - 1, y0 + 2.2); col(0, -0.6, 0, 0.4, 0.5, y0 - 1, y0 + 2.2); break;
-      case 'stone': box(0, 0, 0, y0 - 0.5, -0.6, 0, -0.35, 0.6, 3.6, 0.35, 'rock'); box(0, 0, 0, y0 + 3.1, -0.45, 0, -0.28, 0.4, 0.45, 0.28, 'rock'); col(0, 0, 0, 0.6, 0.35, y0 - 1, y0 + 3.5); break;
+      case 'stone': { const sh = p.tall ? 5.3 : 3.6, sw = p.tall ? 1.25 : 1; box(0, 0, 0, y0 - 0.5, -0.6 * sw, 0, -0.35 * sw, 0.6 * sw, sh, 0.35 * sw, 'rock'); box(0, 0, 0, y0 + sh - 0.5, -0.45 * sw, 0, -0.28 * sw, 0.4 * sw, 0.45, 0.28 * sw, 'rock'); col(0, 0, 0, 0.6 * sw, 0.35 * sw, y0 - 1, y0 + sh - 0.1); break; }
+      case 'fold': { // a dry-stone sheepfold on the grazing, a shepherd's bothy in one corner, the flock about it
+        const wall = (lx, lz, hx, hz) => { const [wx, wz] = at(lx, lz), y = hAt(wx, wz) - 0.35; box(lx, lz, 0, y, -hx, 0, -hz, hx, 1.6, hz, { side: 'stone', top: 'stoneLight' }); col(lx, lz, 0, hx, hz, y - 1, y + 1.6); };
+        for (const c of [-4.125, -1.375, 1.375, 4.125]) { wall(c, -4, 1.4, 0.3); if (c !== 1.375) wall(c, 4, 1.4, 0.3); } // (its gate on the one side)
+        for (const c of [-2.67, 0, 2.67]) { wall(-5.5, c, 0.3, 1.36); wall(5.5, c, 0.3, 1.36); }
+        { const [wx, wz] = at(-3.8, -2.45), y = hAt(wx, wz) - 0.3; box(-3.8, -2.45, 0, y, -1.4, 0, -1.25, 1.4, 2.4, 1.25, { side: 'stone', top: 'stoneLight' }); box(-3.8, -2.45, 0, y + 2.4, -1.65, 0, -1.5, 1.65, 0.22, 1.5, { side: 'woodDark', top: 'roofSlate' }); col(-3.8, -2.45, 0, 1.4, 1.25, y - 1, y + 2.6); }
+        for (let k = 0, n = rng.int(4, 8); k < n; k++) { const [sx, sz] = k < 3 ? at(rng.range(-1.5, 4.5), rng.range(-3, 3)) : at(rng.range(-14, 14), rng.range(6, 16) * (rng.chance(0.5) ? 1 : -1)); fl.sheep.push([sx, hAt(sx, sz), sz, rng.range(0.85, 1.1)]); }
+        break; }
       case 'oak': { fl.oak0.push([p.x, y0 - 0.2, p.z, 2.1]); cols.push({ x0: p.x - 0.8, z0: p.z - 0.8, x1: p.x + 0.8, z1: p.z + 0.8, y0: y0 - 1, y1: y0 + 18 });
         for (let k = 0; k < 7; k++) { const a = rng.range(0, 6.283), r = rng.range(5, 8), bx = p.x + Math.cos(a) * r, bz = p.z + Math.sin(a) * r; fl[rng.chance(0.5) ? 'bush' : 'bushB'].push([bx, hAt(bx, bz) - 0.1, bz, rng.range(0.6, 0.9)]); }
         break; }
@@ -2160,12 +2220,14 @@ const POI = {
    ===================================================================== */
 const RG = { heart: 0, downs: 1, fen: 2, moor: 3, weald: 4 }, RG_N = 5, RG_KEYS = ['heart', 'downs', 'fen', 'moor', 'weald'];
 const REGION = {
-  cell: 5600,                              // the lattice the regions grow from: a region is one cell or a few run together (some 15 to 60 minutes' walk across)
+  cell: 2800,                              // the lattice the regions grow from: a region is one cell or a few run together (some 10 to 35 minutes' walk across; 5600 m until 2026-12-08)
   rot: 0.47,                               // turned against the countries' lattice (radians)
   jitter: 0.86,                            // how far a cell's middle strays from its lattice point (of a cell)
-  warp: 950,                               // the edges wander by this much (metres)
+  warp: 475,                               // the edges wander by this much (metres), over the sizes in wf (a field of wf[0] and a finer one of wf[1])
+  wf: [1550, 380],
   share: [0.15, 0.22, 0.17, 0.22, 0.24],   // how much of the world each kind takes
-  edge: [1500, 620, 380, 1700, 1400],      // how broad the change into each kind is (metres): the fen and the downs have an edge, the others shade off
+  edge: [750, 310, 190, 850, 700],         // how broad the change into each kind is (metres): the fen and the downs have an edge, the others shade off
+  blend: 650,                              // (the breadth of the first even blend that sets how broad the change is at a place)
   fade: 1500,                              // beyond the home country's box the regions come in over this distance
   home: 0,                                 // the home country's own kind
   meres: false,                            // open water in the fen's hollows: the hollows and their place in the plan are written, the water is not drawn yet, so they are off
@@ -2193,8 +2255,10 @@ const RP = {
   field:   [1,    1.9,   1.5,   1.2,   0.72],  // the size of a field
   openF:   [0.45, 0.85,  0.7,   0,     0.1],   // how many furlongs lie open (no hedge between their strips)
   village: [1,    1,     0.8,   0,     0.3],   // how readily people gather into villages
+  vgap:    [1,    1.3,   1.5,   1.6,   1.4],   // how far apart the villages stand (of the heartland's): strung out along the chalk valleys, few in the fen
+  hgap:    [1,    1.15,  1.25,  1.2,   1],     // and the hamlets
   hamlet:  [1,    0.35,  0.5,   0.8,   1.5],   // and into hamlets
-  farms:   [1,    0.4,   0.6,   0.8,   1.5],   // how many farmsteads stand out in the fields
+  farms:   [1,    0.7,   0.6,   0.8,   1.5],   // how many farmsteads stand out in the fields (on the downs, the barns and folds of the sheepwalk)
   spread:  [1,    1.25,  1.1,   0.85,  0.85],  // how far a place's fields reach
   green:   [0.5,  0.85,  0.3,   0.85,  0.3],   // how many of the farm lanes are green lanes
   sunk:    [1,    1.1,   0,     0.6,   1.6],   // how deep the ways have worn into the slopes
@@ -2218,13 +2282,13 @@ const regionKindOf = (i, j) => { let u = _h2(i, j, 552 + WSEED * 57); const S = 
 const _rgD = new Float32Array(9), _rgK = new Uint8Array(9), _rgU = new Float32Array(9);
 function regionRaw(x, z, out) {
   const R = REGION, s = WSEED * 57;
-  const wx = x + R.warp * fbm(x / 3100 + 1.7, z / 3100, 2, 540 + s) + 0.26 * R.warp * fbm(x / 760, z / 760, 2, 542 + s), wz = z + R.warp * fbm(x / 3100, z / 3100 + 5.3, 2, 541 + s) + 0.26 * R.warp * fbm(x / 760 + 3.9, z / 760, 2, 543 + s);
+  const F = R.wf[0], f = R.wf[1], wx = x + R.warp * fbm(x / F + 1.7, z / F, 2, 540 + s) + 0.26 * R.warp * fbm(x / f, z / f, 2, 542 + s), wz = z + R.warp * fbm(x / F, z / F + 5.3, 2, 541 + s) + 0.26 * R.warp * fbm(x / f + 3.9, z / f, 2, 543 + s);
   const u = (wx * R.c + wz * R.s) / R.cell, v = (-wx * R.s + wz * R.c) / R.cell, iu = Math.floor(u), iv = Math.floor(v);
   let n = 0, f1 = 1e9;
   for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const ci = iu + a, cj = iv + b, su = ci + 0.5 + R.jitter * (_h2(ci, cj, 550 + s) - 0.5), sv = cj + 0.5 + R.jitter * (_h2(ci, cj, 551 + s) - 0.5), d = Math.hypot(u - su, v - sv) * R.cell;
     _rgD[n] = d; _rgK[n] = regionKindOf(ci, cj); if (d < f1) f1 = d; n++; }
   // how broad the change is here: the breadth of the kinds about, by a first even blend (so it varies smoothly from place to place)
-  let su = 0, sb = 0; for (let q = 0; q < 9; q++) { const t = 1 - (_rgD[q] - f1) / 1300, w = t > 0 ? t * t : 0; su += w; sb += w * R.edge[_rgK[q]]; }
+  let su = 0, sb = 0; for (let q = 0; q < 9; q++) { const t = 1 - (_rgD[q] - f1) / R.blend, w = t > 0 ? t * t : 0; su += w; sb += w * R.edge[_rgK[q]]; }
   const B = sb / su; out.fill(0); let sum = 0;
   for (let q = 0; q < 9; q++) { const t = 1 - (_rgD[q] - f1) / B; if (t <= 0) continue; const w = t * t; out[_rgK[q]] += w; sum += w; }
   for (let k = 0; k < RG_N; k++) out[k] /= sum;
@@ -2282,7 +2346,7 @@ function regionShape(x, z, w, lift = 1) {
   { const k = w[RG.downs]; if (k > 0.004) { // downs: broad whale-backed hills of chalk, dry valleys winding into them, a scarp along part of their edge
     let d = 46 * smoothstep(-0.5, 0.5, fbm(x / 620 + s, z / 620, 2, 560)) + 8 * fbm(x / 300, z / 300, 2, 561);
     d -= 15 * (1 - smoothstep(0.012, 0.1, Math.abs(fbm(x / 820 + 3.1, z / 820 + s, 2, 562)))) * smoothstep(6, 30, d); // the coombes
-    const sc = smoothstep(0.3, 0.62, 0.5 + 0.9 * fbm(x / 4300 + 9.1, z / 4300, 2, 563 + s));                              // where the edge is a scarp, and where it shades off
+    const sc = smoothstep(0.3, 0.62, 0.5 + 0.9 * fbm(x / 2150 + 9.1, z / 2150, 2, 563 + s));                              // where the edge is a scarp, and where it shades off
     h += lerp(k, smoothstep(0.36, 0.6, k), sc) * (M[1] + lift * (d + 14 - M[1])); } }
   { const k = w[RG.fen]; if (k > 0.004) { // fen: level, with low islands of firm ground and shallow meres
     let f = 6.5 * smoothstep(0.26, 0.5, fbm(x / 820 + s, z / 820, 2, 570)) + 0.3 * fbm(x / 85, z / 85, 2, 572);
@@ -2311,11 +2375,19 @@ function regionShape(x, z, w, lift = 1) {
    same whichever chunk asks.
    ===================================================================== */
 const SETTLE_R = { village: [950, 1400], hamlet: [520, 850], city: [2200, 2900], town: [1400, 1850] }; // how far (in walking effort) the fields and the pasture reach
+// how close set the places are, of the home country's spacing: beyond it (since 2026-12-08) villages and hamlets stand half as far apart, and
+// each one's fields and pasture reach half as far, so the pattern of farm and wild is the same at half its size (the places keep their size)
+const SETTLE_K = { home: HOME_HALF ? 0.5 : 1, beyond: 0.5, homeVillage: HOME_HALF ? 0.7 : 1 }; // (the halved home: as beyond it, but its villages 0.7 as far apart as today's, as they stand beyond it with each kind's own spacing)
+// and how far each one's fields reach, of the home country's: a little more than half, so the farmland between the closer places still meets
+const SETTLE_REACH = { home: HOME_HALF ? 0.8 : 1, beyond: 0.62 }; // (the halved home's villages stand 0.7 as far apart: their fields reach 0.8 as far, so they meet)
 // the kinds of way, by the traffic they carry: a high road (gravel, between the towns and through the busiest country), a cart track,
 // a lane to the farms, and a green lane (two worn ruts in the grass, little used)
 const WAY = { track: 0, road: 1, lane: 2, green: 3 }, WAY_W = [3.4, 5.0, 2.5, 2.4];
 const SETTLE_NAMES = [['Ash', 'Bram', 'Cold', 'Elm', 'Fern', 'Gor', 'Hart', 'Kel', 'Lark', 'Mer', 'Oak', 'Rook', 'Sedge', 'Thorn', 'Wil', 'Bar', 'Dun', 'Hol', 'Brack', 'Stan', 'Ald', 'Bur', 'Cran', 'Ever', 'Fox', 'Lang', 'Mill', 'Nor', 'Sut', 'Wether'],
   ['ford', 'ham', 'wick', 'by', 'stead', 'ley', 'combe', 'thorpe', 'well', 'hollow', 'cote', 'mere', 'field', 'bridge', 'worth', 'ton', 'den', 'hurst']];
+// where the places stand close (beyond home, and in the halved home) a country has more of them than names to share out: more parts
+const SETTLE_NAMES_CLOSE = [[...SETTLE_NAMES[0], 'Ark', 'Bex', 'Chal', 'Clay', 'Dray', 'Eg', 'Fal', 'Gat', 'Hather', 'Hen', 'Ick', 'Kirk', 'Lid', 'Mar', 'Ned', 'Ock', 'Ox', 'Pen', 'Pres', 'Red', 'Rush', 'Sal', 'Shep', 'Tad', 'Wen', 'Wool'],
+  [...SETTLE_NAMES[1], 'bury', 'ing', 'stow', 'wold', 'ey', 'brook', 'hope', 'wood', 'ridge', 'holt']];
 function _chamfer(D, NI, NJ, C) { // distances on a grid from the cells set to 0 (two passes)
   const d1 = C, d2 = C * 1.4142;
   for (let j = 0; j < NJ; j++) for (let i = 0; i < NI; i++) { const k = j * NI + i; let v = D[k]; if (i > 0) v = Math.min(v, D[k - 1] + d1); if (j > 0) { v = Math.min(v, D[k - NI] + d1); if (i > 0) v = Math.min(v, D[k - NI - 1] + d2); if (i < NI - 1) v = Math.min(v, D[k - NI + 1] + d2); } D[k] = v; }
@@ -2339,7 +2411,7 @@ const SettleProto = {
     const EX = new Uint8Array(n), AR = new Float32Array(n), PA = new Float32Array(n), AR0 = home ? AR : new Float32Array(n); // (AR0: the land as it lies, before the custom of the country is counted) // EX 1: no one lives or farms here (sea, mountains, the city's own ground), 2: kept as it is (a landmark's or a town's ground)
     for (let j = 0; j < NJ; j++) { if (!home && World.due()) yield; for (let i = 0; i < NI; i++) {
       const k = j * NI + i, x = cx(i), z = cz(j), h = H[k];
-      if (h < SEA + 2.5 || x < K.x0 || x > K.x1 || z < K.z0 || z > K.z1 || Math.max(Math.abs(x), Math.abs(z)) < TG.R + 30 || coastZ(x) - z < 60 || (home ? rimDist(x, z) : rimEval(K.i, K.j, x, z) - 350) < 1000) { EX[k] = 1; continue; }
+      if (h < SEA + 2.5 || x < K.x0 || x > K.x1 || z < K.z0 || z > K.z1 || Math.max(Math.abs(x), Math.abs(z)) < TG.R + 30 || coastZ(x) - z < 60 || (home ? rimDist(x, z) : rimEval(K.i, K.j, x, z) - 350) < (home ? 1000 : 650)) { EX[k] = 1; continue; } // (beyond home the farms climb nearer the border ranges)
       if (townCore(x, z) > 0 || siteWild(x, z) > 0.05) { EX[k] = 2; continue; }
       const TL = wildTreeLine(x, z), sl = SL[k], expo = clamp(0.62 * ss(4, 30, TPI[k]) + 0.5 * ss(10, 90, TPL[k]), 0, 1), wet = WET[k];
       AR[k] = (1 - ss(0.06, 0.16, sl)) * (1 - ss(0.42, 0.8, expo)) * (1 - ss(0.5, 0.85, wet)) * (1 - ss(TL - 110, TL - 45, h)); // the plough: gentle, sheltered, drained, low
@@ -2388,10 +2460,11 @@ const SettleProto = {
     // the nearest point of a way (not a lane) to a place
     const wayPt = (x, z, r) => { const w = wayNear(x, z, r); if (!w) return null; const s2 = wayHash.query(w.x - 1, w.z - 1, w.x + 1, w.z + 1).find(s => s[4] === w.ti); const t = W.tracks[w.ti]; return t.lane ? null : { ti: ways.indexOf(t), q: s2 ? s2[5] : 1, d: w.d }; };
     const tiOf = t => W.tracks.indexOf(t);
+    const close = !home || HOME_HALF, parts = []; // (the parts of the names given, where the places stand close)
     const place = (c, kind) => {
       // (the custom of the country: villages or scattered hamlets, close set or far apart)
       if (!home) { const rw = regionW(c.x, c.z); if (rw && _h2(Math.round(c.x / 50), Math.round(c.z / 50), 7303 + WSEED) >= regionMix(rw, kind === 'village' ? RP.village : RP.hamlet)) return; }
-      const far = kind === 'village' ? 1900 : 1100; if (list.some(o => Math.hypot(o.x - c.x, o.z - c.z) < (o.kind === 'village' && kind === 'village' ? far : 1100))) return;
+      const sk = home ? SETTLE_K.home : SETTLE_K.beyond * regionP(c.x, c.z, kind === 'village' ? RP.vgap : RP.hgap), far = 1900 * (home ? SETTLE_K.homeVillage : sk); if (list.some(o => Math.hypot(o.x - c.x, o.z - c.z) < (o.kind === 'village' && kind === 'village' ? far : 1100 * sk))) return;
       let x = c.x, z = c.z, ti = -1, q = -1;
       const wp = wayPt(x, z, kind === 'village' ? 230 : 110);
       if (wp) { // on the way: the houses line it
@@ -2399,8 +2472,11 @@ const SettleProto = {
         for (const dq of [0, 8, -8, 16, -16, 26, -26, 40, -40]) { const qq = wp.q + dq; if (qq < 12 || qq > t.length - 12) continue; const [px, pz] = t[qq]; if (okSpot(px, pz)) { x = px; z = pz; ti = tiOf(t); q = qq; ok = true; break; } }
         if (!ok) return;
       } else if (!okSpot(x, z)) return;
-      if (list.some(o => Math.hypot(o.x - x, o.z - z) < (o.kind === 'village' && kind === 'village' ? far : 1050)) || cityOut(x, z) < 1150 || townOut(x, z) < 1150) return;
-      const name = (() => { for (let t = 0; t < 30; t++) { const nm = rng.pick(SETTLE_NAMES[0]) + rng.pick(SETTLE_NAMES[1]); if (!used.has(nm)) { used.add(nm); return nm; } } return 'Newton'; })();
+      if (list.some(o => Math.hypot(o.x - x, o.z - z) < (o.kind === 'village' && kind === 'village' ? far : 1050 * sk)) || cityOut(x, z) < 1150 || townOut(x, z) < 1150) return;
+      const name = (() => { const NM = close ? SETTLE_NAMES_CLOSE : SETTLE_NAMES; for (let t = 0; t < (close ? 45 : 30); t++) { const a = rng.pick(NM[0]), b = rng.pick(NM[1]), nm = a + b; if (used.has(nm)) continue;
+          // (where they stand close: no Millley, Holhollow or Sedgeey; a first part once in the country if it can be, else not twice within some 4 km; no ending more than three times)
+          if (close && t < 36 && (/(.)\1\1/i.test(nm) || b.startsWith(a.toLowerCase()) || /[aeiouy]$/i.test(a) && /^[aeiouy]/.test(b) || parts.filter(e => e[1] === b).length >= 3 || parts.some(e => e[0] === a && (t < 18 || Math.hypot(e[2] - x, e[3] - z) < 4000)))) continue;
+          used.add(nm); if (close) parts.push([a, b, x, z]); return nm; } return 'Newton'; })();
       list.push({ kind, x, z, ti, q, name, id: (kind === 'village' ? 'v' : 'h') + Math.round(x) + '_' + Math.round(z), score: c.s });
     };
     { let nc = 0; for (const c of cand) { if (!home && World.due()) yield; if (cityOut(c.x, c.z) > 1700 && townOut(c.x, c.z) > 1600) place(c, 'village'); } }
@@ -2418,14 +2494,16 @@ const SettleProto = {
       for (let t = 0; t <= L; t += 3) { const x = lerp(ax, bx, t / (L || 1)), z = lerp(az, bz, t / (L || 1)); if (hs.some(o => circleObb(x, z, 5, o))) return false; } return true; };
     const joinPt = (px, pz, ex, ez) => { const c = []; for (const s of wayHash.query(ex - 150, ez - 150, ex + 150, ez + 150)) for (const f of [0, 0.5, 1]) { const x = lerp(s[0], s[2], f), z = lerp(s[1], s[3], f); c.push([Math.hypot(x - ex, z - ez), x, z]); }
       const q0 = wayNear(ex, ez, 150); if (q0) c.push([q0.d, q0.x, q0.z]); c.sort((a, b) => a[0] - b[0]);
-      for (const [, x, z] of c) if (clearLine(px, pz, x, z)) return [x, z]; return null; };
+      for (const [, x, z] of c) { if (wetAt(x, z)) continue; if (clearLine(px, pz, x, z)) return [x, z]; } return null; };
+    // a lane does not join a way where it is out over a river too wide to wade, on its bridge: it would wade in to reach it (today's home country keeps its plan)
+    const dryJoin = !home || HOME_HALF, wetAt = (x, z) => dryJoin && (rv => !!rv && rv.w >= 4.5 && rv.d < rv.w / 2 + 4)(riverNear(x, z, 30));
     const route = (from, to, seed, BX = 16) => {
       const s = cellOf(from[0], from[1]), g = to ? cellOf(to[0], to[1]) : -1; if (s < 0) return null;
       const si = s % NI, sj = (s - si) / NI, gi = g >= 0 ? g % NI : 0, gj = g >= 0 ? (g - gi) / NI : 0, B = BX; // a box round the two ends
       const i0 = Math.max(0, Math.min(si, g >= 0 ? gi : si) - B), i1 = Math.min(NI - 1, Math.max(si, g >= 0 ? gi : si) + B), j0 = Math.max(0, Math.min(sj, g >= 0 ? gj : sj) - B), j1 = Math.min(NJ - 1, Math.max(sj, g >= 0 ? gj : sj) + B);
       const stamp = ++RT.n, dist = RT.dist, prev = RT.prev, seen = RT.seen, h2 = new _Heap(); seen[s] = stamp; dist[s] = 0; prev[s] = -1; h2.push(0, s); let end = -1, it = 0;
       while (h2.size && it++ < 60000) { const k = h2.pop(), d = dist[k], i = k % NI, j = (k - i) / NI;
-        if (k === g || (WAY[k] && Math.hypot(i - si, j - sj) > 1.6)) { end = k; break; }
+        if (k === g || (WAY[k] && !(dryJoin && WR[k]) && Math.hypot(i - si, j - sj) > 1.6)) { end = k; break; } // (and not where the way is on its bridge)
         for (let e = 0; e < 8; e++) { const a = i + DI[e], b = j + DJ[e]; if (a < i0 || b < j0 || a > i1 || b > j1) continue; const q = b * NI + a; if (H[q] < SEA + 0.5 || EX[q] === 2) continue;
           const len = e < 4 ? C : C * 1.4142, gr = Math.abs(H[q] - H[k]) / len, c = len * (1 + (gr / 0.08) ** 2 + (WR[q] ? 25 : 0) + (SD[q] < 30 ? 0.6 : 0) + (EX[q] ? 4 : 0) + (HC.has(q) ? 6 : 0) + 0.3 * _h2(a, b, seed)) - (WAY[q] ? len * 0.3 : 0);
           const nd = d + c; if (seen[q] !== stamp || nd < dist[q]) { seen[q] = stamp; dist[q] = nd; prev[q] = k; h2.push(nd + (g >= 0 ? Math.hypot(a - gi, b - gj) * C * 0.95 : 0), q); } } }
@@ -2433,7 +2511,7 @@ const SettleProto = {
       const cells = []; for (let k = end; k >= 0; k = prev[k]) cells.push(k); cells.reverse();
       const pts = [from.slice(), ...cells.slice(1, -1).map(k => { const i = k % NI; return [cx(i), cz((k - i) / NI)]; })];
       const [ex, ez] = (() => { const k = cells[cells.length - 1], i = k % NI; return [cx(i), cz((k - i) / NI)]; })();
-      if (end === g) pts.push(to.slice()); else { const p = pts[pts.length - 1], j = joinPt(p[0], p[1], ex, ez); pts.push(j || [ex, ez]); }
+      if (end === g && !wetAt(to[0], to[1])) pts.push(to.slice()); else { const p = pts[pts.length - 1], j = joinPt(p[0], p[1], ex, ez); pts.push(j || [ex, ez]); }
       return pts;
     };
     const addLane = (pts, spur) => {
@@ -2449,12 +2527,12 @@ const SettleProto = {
       while (todo.length) { if (!home) yield; let bi = -1, bd = 1e9; todo.forEach((S, q) => { if (S.w && S.w.d < bd) { bd = S.w.d; bi = q; } }); if (bi < 0) { for (const S of todo) S.dead = true; break; }
         const S = todo.splice(bi, 1)[0], bw = S.w; delete S.w;
         const r = route([S.x, S.z], [bw.x, bw.z], 7330 + list.indexOf(S), Math.ceil(bd / C) + 10), L = r && addLane(r);
-        if (L) { S.ti = W.tracks.length + lanes.indexOf(L); S.own = L; { const want = Math.min(L.length - 3, 2 + Math.round((S.kind === 'village' ? 5 : 3.5) * 7)); S.q = 2; for (let d = 0; d < L.length; d++) { const q = want + (d % 2 ? -1 : 1) * Math.ceil(d / 2); if (q < 2 || q > L.length - 3) continue; if (!riverNear(L[q][0], L[q][1], 30)) { S.q = q; break; } } } // (its middle on dry ground)
-          for (const o of todo) for (let q = 0; q < L.length; q += 3) { const d = Math.hypot(L[q][0] - o.x, L[q][1] - o.z); if (!o.w || d < o.w.d) o.w = { d, x: L[q][0], z: L[q][1] }; } } else S.dead = true; } // (a lane laid is a way the others may join)
+        if (L) { S.ti = W.tracks.length + lanes.indexOf(L); S.own = L; { const want = Math.min(L.length - 3, 2 + Math.round((S.kind === 'village' ? 5 : 3.5) * 7)); S.q = 2; for (let d = 0; d < L.length; d++) { const q = want + (d % 2 ? -1 : 1) * Math.ceil(d / 2); if (q < 2 || q > L.length - 3) continue; if (!riverNear(L[q][0], L[q][1], 30) && !(dryJoin && terrainRaw(L[q][0], L[q][1]) < SEA + 2.5)) { S.q = q; break; } } } // (its middle on dry ground, and not down on the flats of a river's mouth)
+          for (const o of todo) for (let q = 0; q < L.length; q += 3) { const d = Math.hypot(L[q][0] - o.x, L[q][1] - o.z); if (d < (o.w ? o.w.d : 1e9) && wetAt(L[q][0], L[q][1])) continue; if (!o.w || d < o.w.d) o.w = { d, x: L[q][0], z: L[q][1] }; } } else S.dead = true; } // (a lane laid is a way the others may join)
       for (let q = list.length - 1; q >= 0; q--) if (list[q].dead) list.splice(q, 1); }
     prof.push(['placeLanes', performance.now()]); if (!home) yield;
     /* ---- each place's territory: the land nearer to it than to any other, in walking effort ---- */
-    const owners = [...list]; for (const o of list) o.spread = home ? 1 : regionP(o.x, o.z, RP.spread);
+    const owners = [...list]; for (const o of list) o.spread = home ? SETTLE_REACH.home : SETTLE_REACH.beyond * regionP(o.x, o.z, RP.spread);
     if (home) { owners.push({ kind: 'city', x: 0, z: 0 }); for (const Tn of TOWNS) owners.push({ kind: 'town', x: Tn.x, z: Tn.z, town: Tn }); }
     const D = new Float32Array(n).fill(Infinity), OWN = new Int16Array(n).fill(-1), hp = new _Heap();
     const src = (k, o) => { if (k < 0 || H[k] < SEA) return; D[k] = 0; OWN[k] = o; hp.push(0, k); };
@@ -2513,7 +2591,7 @@ const SettleProto = {
       return flatAt(x, z, 7, 6);
     };
     for (const f of W.endFarms) { const k = cellOf(f.x, f.z), F = { x: f.x, z: f.z, ang: f.ang, end: true, owner: k >= 0 ? OWN[k] : -1 }; farms.push(F); farmHash.add(F, [f.x, f.z, f.x, f.z]); }
-    { const order = []; for (let k = 0; k < n; k++) if (USE[k] && OWN[k] >= 0) { const i = k % NI, j = (k - i) / NI, td = W.trackD(cx(i), cz(j)); order.push([_h2(i, j, 7350 + WSEED) - (td > 30 && td < 170 ? 0.45 : 0), k]); } // (those beside a way first: walking it, you pass them) order.sort((a, b) => a[0] - b[0]);
+    { const order = []; for (let k = 0; k < n; k++) if (USE[k] && OWN[k] >= 0) { const i = k % NI, j = (k - i) / NI, td = W.trackD(cx(i), cz(j)); order.push([_h2(i, j, 7350 + WSEED) - (td > 30 && td < 170 ? (close ? 0.75 : 0.45) : 0), k]); } // (those beside a way first: walking it, you pass them; where they stand close, nearly all of them) order.sort((a, b) => a[0] - b[0]);
       let nf = 0; for (const [hv, k] of order) {
         if (!home && World.due()) yield;
         const oi = OWN[k], o = owners[oi]; if (o.fcap === undefined) o.fcap = home ? cap[o.kind] : Math.round(cap[o.kind] * regionP(o.x, o.z, RP.farms));
@@ -2620,7 +2698,7 @@ const SettleProto = {
     yield;
     // the kind of each point of each way, with no stretch of high road shorter than some 150 m
     const ROAD = 9, km = [0, 0, 0, 0]; this.milestones = [];
-    TT.forEach((T, ti) => {
+    for (let ti = 0; ti < TT.length; ti++) { if (!K.home && World.due()) yield; const T = TT[ti];
       const L = T.length, cls = new Uint8Array(L), green = T.lane && !T.spur && !this.list.some(S => S.own === T) && (K.home ? _h2(ti, L, 7500 + WSEED) < 0.5 || terrainRaw(T[L >> 1][0], T[L >> 1][1]) > 75 : _h2(ti, L, 7500 + WSEED) < regionP(T[L >> 1][0], T[L >> 1][1], RP.green));
       for (let q = 0; q < L; q++) { const w = WT[off[ti] + q]; cls[q] = !T.lane ? (w >= ROAD ? WAY.road : WAY.track) : w >= 2.5 ? WAY.track : green ? WAY.green : WAY.lane; }
       if (T.fixedN) { const S = SITES.find(s => s.id === T.site); if (S && S.wayKind != null) for (let q = 0; q < T.fixedN; q++) cls[q] = S.wayKind; } // a landmark's own way is of the kind it was built as
@@ -2630,7 +2708,7 @@ const SettleProto = {
       let run = 0; for (let q = 1; q < L - 1; q++) { if (cls[q] !== WAY.road) { run = 0; continue; } run += Math.hypot(T[q][0] - T[q - 1][0], T[q][1] - T[q - 1][1]); if (run < 1400) continue; run = 0;
         const [ax, az] = T[q - 1], [bx, bz] = T[q + 1], l = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / l, nz = (bx - ax) / l, x = T[q][0] + nx * 3.6, z = T[q][1] + nz * 3.6;
         if (!riverNear(x, z, 12) && !Wy.bridges.some(b => Math.hypot(b.x - x, b.z - z) < b.half + 8)) this.milestones.push({ x, z, ang: Math.atan2(bx - ax, bz - az), seed: ti * 977 + q }); }
-    });
+    }
     for (const b of Wy.bridges) { const T = TT[b.ti]; if (T.cls && T.cls[clamp(b.q, 0, T.length - 1)] === WAY.road) b.stone = true; } // the high roads cross the rivers on stone
     yield;
     // hollow ways: where a lane or a track climbs a slope its bed has worn down below the fields, a metre or two, between banks;
@@ -2638,19 +2716,19 @@ const SettleProto = {
     const jh = new SHash(48); for (const p of junc) jh.add(p, [p[0], p[1], p[0], p[1]]);
     const calm = (x, z) => jh.query(x - 45, z - 45, x + 45, z + 45).some(p => Math.hypot(p[0] - x, p[1] - z) < 45) || this.list.some(S => Math.hypot(S.x - x, S.z - z) < 170) || this.farmHash.query(x - 50, z - 50, x + 50, z + 50).length > 0 || riverNear(x, z, 45) || Wy.bridges.some(b => Math.hypot(b.x - x, b.z - z) < b.half + 50);
     let sunk = 0;
-    TT.forEach((T, ti) => {
-      const L = T.length, H = Wy.trackH[ti]; if (!H || L < 30 || !T.cls) return; let any = false; const sk = new Float32Array(L);
+    for (let ti = 0; ti < TT.length; ti++) { if (!K.home && World.due()) yield; const T = TT[ti];
+      const L = T.length, H = Wy.trackH[ti]; if (!H || L < 30 || !T.cls) continue; let any = false; const sk = new Float32Array(L);
       for (let q = 12; q < L - 12; q++) { const c = T.cls[q]; if (c === WAY.road) continue; const g = Math.abs(H[Math.min(L - 1, q + 5)] - H[Math.max(0, q - 5)]) / 30; if (g < 0.045) continue;
         sk[q] = (c === WAY.track ? 1.3 : 2.1) * smoothstep(0.045, 0.11, g) * (K.home ? 1 : regionP(T[q][0], T[q][1], RP.sunk)); any = true; }
       // through the fen a way runs on a causeway, raised above the wet (a negative sinking)
       let cw = null; if (!K.home) for (let q = 0; q < L; q += 4) { const f = regionIs(T[q][0], T[q][1], RG.fen); if (f > 0.55 && !riverNear(T[q][0], T[q][1], 40)) { if (!cw) cw = new Float32Array(L); const v = (c0 => c0 === WAY.road ? 1.1 : c0 === WAY.green ? 0.45 : 0.8)(T.cls[q]) * smoothstep(0.55, 0.85, f); for (let k = q; k < Math.min(L, q + 4); k++) cw[k] = v; } }
-      if (!any && !cw) return;
+      if (!any && !cw) continue;
       for (let q = 0; q < L; q += 3) if (sk[q] > 0 || sk[Math.min(L - 1, q + 1)] > 0 || sk[Math.min(L - 1, q + 2)] > 0) { if (calm(T[q][0], T[q][1])) for (let k = Math.max(0, q - 3); k <= Math.min(L - 1, q + 5); k++) sk[k] = -1; }
       for (let q = 0; q < L; q++) if (sk[q] < 0) sk[q] = 0;
       const out = new Float32Array(L); for (let q = 0; q < L; q++) { let a = 0, n = 0; for (let k = -9; k <= 9; k++) { const v = sk[clamp(q + k, 0, L - 1)]; a += v; n++; } out[q] = a / n * Math.min(1, q / 12, (L - 1 - q) / 12); } // (in and out of it gradually)
       if (cw) for (let q = 0; q < L; q++) { let a = 0; for (let k = -6; k <= 6; k++) a += cw[clamp(q + k, 0, L - 1)]; if (out[q] < 0.05) out[q] = -a / 13 * Math.min(1, q / 10, (L - 1 - q) / 10); }
       let m = 0; for (let q = 0; q < L; q++) m = Math.max(m, Math.abs(out[q])); if (m > 0.2) { T.sink = out; for (let q = 1; q < L; q++) if (out[q] > 0.6) sunk += 3; }
-    });
+    }
     this.wayKm = { road: Math.round(km[1]), track: Math.round(km[0]), lane: Math.round(km[2]), green: Math.round(km[3]), hollow: Math.round(sunk / 1000), ms: Math.round(performance.now() - t0) };
   },
   // the nearest seed of a field system (the lattice a place belongs to)
@@ -4327,7 +4405,8 @@ SITE_BUILD.fort = function (gb, S, H, area) {
     { const su = bu + px * 4.4 + dx / dl * 15, sv = bv + pz * 4.4 + dz / dl * 15, y = gy(su, sv) - 0.05, f = gb.setXf(X + su, Z + sv, Math.atan2(-px, -pz), y); gb.box(-0.9, -0.4, -0.8, 0.9, 0.12, 0.8, { side: 'stone', top: 'stone' }, 1, 1); gb.box(-0.8, 0.1, -0.75, 0.8, 2.3, -0.6, 'woodDark', 1, 1); for (const sg of [-1, 1]) { gb.box(sg * 0.8 - 0.08, 0.1, -0.75, sg * 0.8 + 0.08, 2.3, 0.75, 'wood', 1, 1); gb.box(sg * 0.62 - 0.14, 0.1, 0.62, sg * 0.62 + 0.14, 2.3, 0.75, 'wood', 1, 1); } gb.box(-0.8, 1.9, 0.6, 0.8, 2.3, 0.75, 'wood', 1, 1); hipRoof(gb, 'roofSlate', -0.95, -0.9, 0.95, 0.9, 2.3, 0.9, 0.2); addOCol(area, f, -0.85, -0.8, 0.85, 0.8, -1, 3); gb.xf = null; // a sentry box
       const wu = bu - px * 3.9 + dx / dl * 16, wv = bv - pz * 3.9 + dz / dl * 16, wy = gy(wu, wv), g = gb.setXf(X + wu, Z + wv, Math.atan2(px, pz), wy), tip = [0, 1.15 + 2.7, 1.9], butt = [0, 1.15 - 0.75, -0.6]; for (const sg of [-1, 1]) gb.box(sg * 0.24 - 0.09, -0.5, -0.16, sg * 0.24 + 0.09, 1.5, 0.16, 'woodDark', 1, 1); gb.box(-0.36, 1.5, -0.2, 0.36, 1.62, 0.2, 'woodDark', 1, 1); rod(butt, tip, 0.12, 'wood'); gb.box(-0.28, 0.0, -0.95, 0.28, 0.5, -0.4, 'stone', 1, 1); addOCol(area, g, -0.4, -1.0, 0.4, 0.3, -1, 1.6); gb.xf = null; } // and the barrier, up
     // a dry-stone wall on the road's west side, oaks and beeches spaced along both
-    for (let q = 5; q < 8; q++) { const [ax, az] = FORT_ROAD[q - 1], [cx, cz] = FORT_ROAD[q], L = Math.hypot(cx - ax, cz - az), nx = (cz - az) / L, nz = -(cx - ax) / L, n = Math.ceil(L / 4); for (let k = 0; k < n; k++) { const u = lerp(ax, cx, (k + 0.5) / n) + nx * 7.5 * (nx > 0 ? -1 : 1), v = lerp(az, cz, (k + 0.5) / n) + nz * 7.5 * (nx > 0 ? -1 : 1), y = gy(u, v) - 0.35, ang = Math.atan2(cx - ax, cz - az); if (k % 9 === 4) continue; gb.setXf(X + u, Z + v, ang, y); gb.box(-0.35, 0, -L / n / 2 - 0.1, 0.35, 1.35, L / n / 2 + 0.1, { side: 'stone', top: 'stone' }, 2, 2); for (const [c, e] of [[k === 0 && q === 5 || k % 9 === 5, -1], [k === n - 1 && q === 7 || k % 9 === 3, 1]]) if (c) { gb.box(-0.5, 0, e * L / n / 2 - 0.5, 0.5, 1.75, e * L / n / 2 + 0.5, { side: 'stone', top: null }, 2, 2); gb.box(-0.6, 1.75, e * L / n / 2 - 0.6, 0.6, 1.95, e * L / n / 2 + 0.6, 'ashlar', 1, 1); } gb.xf = null; // (a pier where it ends)
+    for (let q = 5; q < 8; q++) { const [ax, az] = FORT_ROAD[q - 1], [cx, cz] = FORT_ROAD[q], L = Math.hypot(cx - ax, cz - az), nx = (cz - az) / L, nz = -(cx - ax) / L, n = Math.ceil(L / 4); for (let k = 0; k < n; k++) { const u = lerp(ax, cx, (k + 0.5) / n) + nx * 7.5 * (nx > 0 ? -1 : 1), v = lerp(az, cz, (k + 0.5) / n) + nz * 7.5 * (nx > 0 ? -1 : 1), y = gy(u, v) - 0.35, ang = Math.atan2(cx - ax, cz - az); if (k % 9 === 4) continue;
+        gb.setXf(X + u, Z + v, ang, y); gb.box(-0.35, 0, -L / n / 2 - 0.1, 0.35, 1.35, L / n / 2 + 0.1, { side: 'stone', top: 'stone' }, 2, 2); for (const [c, e] of [[k === 0 && q === 5 || k % 9 === 5, -1], [k === n - 1 && q === 7 || k % 9 === 3, 1]]) if (c) { gb.box(-0.5, 0, e * L / n / 2 - 0.5, 0.5, 1.75, e * L / n / 2 + 0.5, { side: 'stone', top: null }, 2, 2); gb.box(-0.6, 1.75, e * L / n / 2 - 0.6, 0.6, 1.95, e * L / n / 2 + 0.6, 'ashlar', 1, 1); } gb.xf = null; // (a pier where it ends)
       siteCol(area, X + u, Z + v, ang, 0.35, L / n / 2, y - 1, y + 1.35); }
       for (let t = 8; t < L; t += 23) for (const sd of [-1, 1]) pl.push([(t * 7 + q + sd) % 3 < 1 ? 'beech' : 'oak1', X + lerp(ax, cx, t / L) + nx * 11 * sd, Z + lerp(az, cz, t / L) + nz * 11 * sd, 0.75 + 0.2 * _h2(q, Math.round(t), 8270 + sd)]); }
     for (const [u, v] of [[120, -326], [134, -350], [150, -330], [166, -352], [178, -330], [188, -352]]) { const y = gy(u, v); gb.cyl('roofThatch', X + u, Z + v, 1.9, y - 0.3, y + 1.6, 9, 2, 2); gb.cone('roofThatch', X + u, Z + v, 2.1, y + 1.6, 1.9, 9, 2); colO(u, v, 0, 1.6, 1.6, y - 1, y + 3); } // haycocks
@@ -4366,6 +4445,7 @@ SITE_BUILD.fort = function (gb, S, H, area) {
       for (const [x0, z0, x1, z1, gate] of [[-hx, -hz, hx, -hz, 0], [-hx, hz, hx, hz, 0], [-hx, -hz, -hx, hz, gapSide < 0], [hx, -hz, hx, hz, gapSide > 0]]) {
         const L = Math.hypot(x1 - x0, z1 - z0), nseg = Math.max(1, Math.round(L / 6));
         for (let q = 0; q < nseg; q++) { if (gate && q === Math.floor(nseg / 2)) continue; const t0 = q / nseg, t1 = (q + 1) / nseg, [ax, az] = xfP(xf, lerp(x0, x1, t0), lerp(z0, z1, t0)), [bx, bz] = xfP(xf, lerp(x0, x1, t1), lerp(z0, z1, t1)), mx = (ax + bx) / 2, mz = (az + bz) / 2, ang = Math.atan2(bx - ax, bz - az), sl = Math.hypot(bx - ax, bz - az), y = Math.min(H(ax, az), H(bx, bz), H(mx, mz)) - 0.3;
+          if (HOME_HALF && (o => Wild.trackPtsNear(mx - 12, mz - 12, mx + 12, mz + 12, 1).some(p => circleObb(p[0], p[1], 2.5, o)))(mkObb(mx, mz, ang, 0.6, sl / 2 + 0.2))) continue; // (in the halved home a way may cross a field: a gap in the hedge for it)
           gb.setXf(mx, mz, ang, y); gb.box(-0.6, 0, -sl / 2 - 0.2, 0.6, 1.75, sl / 2 + 0.2, { side: 'hedge', top: 'hedge' }, 2, 2, { skip: 'ns' }); gb.xf = null; siteCol(area, mx, mz, ang, 0.6, sl / 2 + 0.2, y - 1, y + 1.75);
           if (pr.chance(0.18)) plants.push([pr.pick(['oak1', 'oak2', 'beech']), mx + pr.range(-0.5, 0.5), mz + pr.range(-0.5, 0.5), pr.range(0.85, 1.1)]); } } }
     // trees about the hamlet and a copse in the lee of the hill
@@ -4495,7 +4575,18 @@ function wildRelief(x, z, L) {
   if (L) { L[0] = h; L[1] = m; L[2] = floor; return L; }
   return [h * lerp(0.2, 1, floor) - 9 * (1 - floor), floor];
 }
-function wildReliefAt(x, z) { return wildRelief(x, z); } // (the home country's; beyond it the relief is made in layers by reliefAt)
+// the home country's relief (beyond it the relief is made in layers by reliefAt). In the halved home (HOME_HALF) its uplands, ranges,
+// massifs and crags stand at HOME_K.k of their size and its valleys at HOME_K.kv (kept wider, so their sides don't become walls), with
+// the ranges at HOME_K.range of their height and the uplands at HOME_K.broad: so the ground is about as steep as today's (6 % of it
+// steeper than 1 in 2 against 5 %, where the first try, with the ranges at 0.85 of their height, had 13 %). The broad uplands and lowland
+// plains keep their full size (HOME_K.bk), so the country still has its broad vales and high ground and is not one even speckle of hills
+const HOME_K = { k: 0.5, kv: 0.75, range: 0.55, broad: 1, bk: 1 }, _hrL = new Float64Array(6);
+function wildReliefAt(x, z) {
+  if (!HOME_HALF) return wildRelief(x, z);
+  const K = HOME_K, L = _hrL; L[3] = 1; L[4] = 1; L[5] = smoothstep(0.015, 0.17, wildValley(x / K.kv, z / K.kv)[2]); wildRelief(x / K.k, z / K.k, L);
+  const s = WSEED * 131, up = 34 * smoothstep(-0.35, 0.35, fbm((x / K.bk + WSEED * 7919) / 2800, (z / K.bk - WSEED * 6271) / 2800, 3, 301 + s) + 0.12); // (wildRelief's own uplands, at their size)
+  const fl = L[2], h = K.broad * up + K.range * L[1] * lerp(0.35, 1, up / 34); return [h * lerp(0.2, 1, fl) - 9 * (1 - fl), fl]; // (the ranges low in the broad vales)
+}
 /* ---------------- the relief beyond the home country ----------------
    One relief made of layers of fixed size, and each kind of country (03_regions.js) says how much height each layer carries: the uplands
    and plains (RP.broad, about a kilometre across), the ranges in them (RP.range, their spurs some hundreds of metres apart), the crags on
@@ -4526,7 +4617,7 @@ function reliefAt(x, z, rw) {
   const f = R.lift, b = RELIEF.h * ((R.broad * (Y.mean[0] + f * (L[0] - Y.mean[0])) + RELIEF.range * R.range * (Y.mean[1] + f * (L[1] - Y.mean[1]))) * lerp(0.2, 1, L[2]) - 9 * R.broad * (1 - L[2]));
   const w = R.fade = smoothstep(0, RELIEF.fade, homeOut(x, z));
   if (w >= 1) { R.wild[0] = b; R.wild[1] = L[2]; return R; }
-  const a = wildRelief(x, z); R.wild[0] = lerp(a[0] * R.broad, b, w); R.wild[1] = lerp(a[1], L[2], w); return R; // (by the home country, its own relief at its own size)
+  const a = wildReliefAt(x, z); R.wild[0] = lerp(a[0] * R.broad, b, w); R.wild[1] = lerp(a[1], L[2], w); return R; // (by the home country, its own relief at its own size)
 }
 // the layers at a point beyond home, unweighted (for the tools): [uplands, ranges, valley floor, knolls, hillocks, swells]
 function reliefLayers(x, z) { const L = new Float64Array(6); L[3] = 1; L[4] = 1; L[5] = smoothstep(0.015, 0.17, wildValley(x / RELIEF.kv, z / RELIEF.kv)[2]); wildRelief(x / RELIEF.k, z / RELIEF.k, L); return [L[0], L[1], L[2], knollAt(x, z), hillockAt(x, z), swellAt(x, z)]; }
@@ -5148,7 +5239,11 @@ function trimHomeRivers() {
   const L = LAND, S = L.segs; let cut = 0;
   for (const R of L.rivers) { let q0 = 0; while (q0 < R.P.length && rimDist0(R.P[q0][0], R.P[q0][1]) < -330) q0++; if (!q0) continue; cut++;
     R.full = { P: R.P, w: R.w, wl: R.wl }; q0 = Math.min(q0, R.P.length - 2); R.P = R.P.slice(q0); R.w = R.w.slice(q0); R.wl = R.wl.slice(q0); }
-  for (let o = 0; o < S.length; o += LS) if (rimDist0(S[o], S[o + 1]) < -330 && rimDist0(S[o + 2], S[o + 3]) < -330) { S[o + 6] = 0; S[o + 7] = 0; S[o + 8] = 0; S[o + 9] = 0; } // their valleys with them
+  // (in the halved home a river kept may wander into the band in mid-course: there its valley stays, or it would run in a trench)
+  const kept = HOME_HALF ? new SHash(60) : null; if (kept) for (const R of L.rivers) for (let q = 0; q < R.P.length; q += 2) { const [x, z] = R.P[q]; kept.add([x, z], [x, z, x, z]); }
+  const keep = o => { if (!kept) return false; const mx = (S[o] + S[o + 2]) / 2, mz = (S[o + 1] + S[o + 3]) / 2, r = Math.hypot(S[o + 2] - S[o], S[o + 3] - S[o + 1]) / 2 + S[o + 6] + 25;
+    return kept.query(mx - r, mz - r, mx + r, mz + r).some(p => Math.hypot(p[0] - mx, p[1] - mz) < r); };
+  for (let o = 0; o < S.length; o += LS) if (rimDist0(S[o], S[o + 1]) < -330 && rimDist0(S[o + 2], S[o + 3]) < -330 && !keep(o)) { S[o + 6] = 0; S[o + 7] = 0; S[o + 8] = 0; S[o + 9] = 0; } // their valleys with them
   L.trimmed = cut; if (!cut) return;
   // the cells the water is looked up by, for the ground (wh) and for the ways (rh)
   const WH = new Map(), C = 48, rh = new Map();
@@ -5295,9 +5390,16 @@ function* planLandGen(K) {
     built[rivers.indexOf(R)] = { V, wl, w };
     // the water's own course: meanders within the valley floor, sampled finely for the ground and the water
     const P0 = resampleEven(V, 4), PL = P0.length, Pw = [], Pwl = [];
-    for (let q = 0; q < PL; q++) { const f = q / (PL - 1) * (L - 1), a = Math.floor(f), b = Math.min(L - 1, a + 1), u = f - a; Pw.push(lerp(w[a], w[b], u) * (1 + 0.34 * fbm(q * 4 / 110 + sd * 0.7, 9.1, 2, 383) * Math.min(1, R.gin ? q / 30 : 1, R.gout ? (PL - 1 - q) / 30 : 1))); Pwl.push(lerp(wl[a], wl[b], u)); } // wider in the pools, narrower at the riffles
+    // where each point of the course lies along the valley line, as a fraction of its points: by the distance along it (the meanders
+    // stretch the line's 20 m steps unevenly, and on a steep stream a point counted off by number drew its water metres under the ground).
+    // Today's home country keeps the count (its plan stays as it was)
+    const at = (() => { if (home && !HOME_HALF) return q => q / (PL - 1) * (L - 1);
+      const cv = [0], cp = [0]; for (let q = 1; q < L; q++) cv.push(cv[q - 1] + Math.hypot(V[q][0] - V[q - 1][0], V[q][1] - V[q - 1][1])); for (let q = 1; q < PL; q++) cp.push(cp[q - 1] + Math.hypot(P0[q][0] - P0[q - 1][0], P0[q][1] - P0[q - 1][1]));
+      const k = cv[L - 1] / (cp[PL - 1] || 1); let a = 0; return q => { const s = cp[q] * k; while (a < L - 2 && cv[a + 1] < s) a++; return Math.min(L - 1, a + clamp((s - cv[a]) / ((cv[a + 1] - cv[a]) || 1), 0, 1)); }; })(); // (asked for in order)
+    const fq = new Float64Array(PL); for (let q = 0; q < PL; q++) fq[q] = at(q);
+    for (let q = 0; q < PL; q++) { const f = fq[q], a = Math.floor(f), b = Math.min(L - 1, a + 1), u = f - a; Pw.push(lerp(w[a], w[b], u) * (1 + 0.34 * fbm(q * 4 / 110 + sd * 0.7, 9.1, 2, 383) * Math.min(1, R.gin ? q / 30 : 1, R.gout ? (PL - 1 - q) / 30 : 1))); Pwl.push(lerp(wl[a], wl[b], u)); } // wider in the pools, narrower at the riffles
     const pn = P0.map((_, q) => { const a = P0[Math.max(0, q - 1)], b = P0[Math.min(PL - 1, q + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; });
-    const P = P0.map((p, q) => { const off = (4 + Pw[q] * 1.7) * fbm(q * 4 / 150 + sd * 1.3, 3.3, 2, 371) * Math.min(1, q / 10, (PL - 1 - q) / 10) * (mk ? mk[Math.min(L - 1, Math.round(q / (PL - 1) * (L - 1)))] : 1); return [p[0] + pn[q][0] * off, p[1] + pn[q][1] * off]; });
+    const P = P0.map((p, q) => { const off = (4 + Pw[q] * 1.7) * fbm(q * 4 / 150 + sd * 1.3, 3.3, 2, 371) * Math.min(1, q / 10, (PL - 1 - q) / 10) * (mk ? mk[Math.min(L - 1, Math.round(fq[q]))] : 1); return [p[0] + pn[q][0] * off, p[1] + pn[q][1] * off]; });
     const xs = P.map(p => p[0]), zs = P.map(p => p[1]), pad = 30;
     R.out = { P, w: Pw, wl: Pwl, end: R.end, hand: !!R.hand, gin: !!R.gin, gout: !!R.gout, box: [Math.min(...xs) - pad, Math.min(...zs) - pad, Math.max(...xs) + pad, Math.max(...zs) + pad] };
   }
@@ -6523,7 +6625,7 @@ Object.assign(World, {
     this.stage = 'ways'; K.ways = makeWays(K); yield* K.ways.planCountry();
     this.stage = 'settle'; K.settle = makeSettle(K); yield* K.settle.planGen(); yield;
     this.stage = 'kinds'; yield* K.settle.classifyGen(); yield;
-    this.stage = 'places'; POI.plan(K); yield;
+    this.stage = 'places'; yield* POI.planGen(K); yield;
     this.stage = 'map'; yield* MapView.countryImage(K);
     K.state = 2; K.wall = performance.now() - t0; this.ready.push(K); this.rev++; this.planMs.push(Math.round(K.cpu));
     if (this.onReady) this.onReady(K);
@@ -12475,6 +12577,7 @@ function portraitOf(e) {
 // docs/CHANGES.md, put in by build.py as [{ n, date, text }], newest first; the newest entry is the version.
 // (Run from src/ unbuilt, the list is empty and the title shows no version.)
 const CHANGES = [
+{"n": 25, "date": "8 Dec 2026", "text": "Beyond the home mountains the land changes twice as often on foot: its kinds of country are half the size, villages, hamlets and the small places to stumble on stand half as far apart, and the roads pass wayside crosses, shrines and wells, with windmills on the rises and sheepfolds on the grazing. Places found out there in an older game are forgotten, and a traveller saved there is set down on firm ground. Settings → Debug has a halved home country to try."},
 {"n": 24, "date": "8 Dec 2026", "text": "The title screen shows the version, and *What's new* lists what has changed (marked \"new\" until you have looked). The title reads just \"Aldhaven\" for now."},
 {"n": 23, "date": "8 Dec 2026", "text": "Fast travel stops where you can see the landmark, not where you first find it. A landmark still goes on the map as far off as before."},
 {"n": 22, "date": "8 Dec 2026", "text": "Music fades in and out, and hands over gently from one place's music to the next. The harp and plucked strings are quieter, and so is the music as a whole."},
@@ -12705,9 +12808,11 @@ const UI = {
       <label for="s_stam">Infinite stamina</label><input id="s_stam" type="checkbox" ${settings.dbgStamina ? 'checked' : ''} data-s="dbgStamina">
       <label for="s_nofall">No fall damage</label><input id="s_nofall" type="checkbox" ${settings.dbgNoFall ? 'checked' : ''} data-s="dbgNoFall">
       <label for="s_noclip">No clip (while flying)</label><input id="s_noclip" type="checkbox" ${settings.dbgNoClip ? 'checked' : ''} data-s="dbgNoClip">
-      <div class="note">With flying allowed, G takes off and lands. You fly where you look; Space rises, X sinks, Shift is faster.</div></div>
+      <div class="note">With flying allowed, G takes off and lands. You fly where you look; Space rises, X sinks, Shift is faster.</div>
+      <label for="s_half">Halved home country (a test)</label><input id="s_half" type="checkbox" ${settings.homeHalf ? 'checked' : ''} data-s="homeHalf">
+      <div class="note">Its hills, valleys, villages and small places stand half as far apart; Aldhaven, Corrinvale and the landmarks stay where they are. It takes effect when the game is next loaded. Now playing: ${HOME_HALF ? 'the halved home country' : 'today’s home country'}. <button class="db" data-a="reload">Load again now</button></div></div>
       <div class="btns"><button class="db" data-a="back">Back</button>${this.resumeBtn()}</div>`;
-    this.open('settings', render, { cls: 'small', leave: this.subLeave(back), onAct: (a) => { if (a === 'resume') this.close(true); else if (a === 'back') back ? back() : this.close(); } });
+    this.open('settings', render, { cls: 'small', leave: this.subLeave(back), onAct: (a) => { if (a === 'resume') this.close(true); else if (a === 'reload') location.reload(); else if (a === 'back') back ? back() : this.close(); } });
   },
   openDeath() {
     const hasSave = !!readSave();
@@ -13438,7 +13543,7 @@ function ambush() {
 function serialize() {
   const P = G.player;
   return {
-    v: 3, time: G.time, flags: G.flags, quests: G.quests, wanted: G.wanted, bState: G.bState, weather: G.weather, weatherDay: G.weatherDay,
+    v: 3, land: LAND_REV, ...(HOME_HALF ? { home: HOME_KIND } : {}), time: G.time, flags: G.flags, quests: G.quests, wanted: G.wanted, bState: G.bState, weather: G.weather, weatherDay: G.weatherDay,
     player: { ...P, pos: [P.pos.x, P.pos.y, P.pos.z], equipIds: Object.fromEntries(Object.entries(P.equip).map(([k, v]) => [k, v ? v.id : null])), equip: undefined, swingT: -1, castT: -1 },
     area: G.area.kind === 'interior' ? { kind: 'interior', id: G.area.building.id } : G.area.kind === 'land' ? { kind: 'land', id: G.area.landId } : { kind: G.area.kind },
   };
@@ -13447,6 +13552,29 @@ function serialize() {
 const RENAMED = [[/Daggerfall/g, 'Aldhaven'], [/the Iliac Bay|Iliac Bay/g, 'Merrow Bay'], [/Arkay/g, 'Saint Hallam'], [/Mages Guild/g, 'Philosophers’ Society'], [/Fighters Guild/g, 'Fencing School'], [/Lysandus/g, 'Aldwin'], [/Gothryd/g, 'Ottmar'], [/Vharzal/g, 'Corvin Ash'],
   [/Soul Gem/g, 'Black Stone'], [/Emperor/g, 'Stadtholder'], [/a Welkynd Stone/g, 'the Great Burning-Glass'], [/\bDaedric\b/g, 'Meteoric'], [/\bEbony\b/g, 'Blackened'], [/\bDwarven\b/g, 'Damascus'], [/\bElven\b/g, 'Blued'], [/"daedric"/g, '"meteoric"'], [/"ebony"/g, '"blackened"'], [/"dwarven"/g, '"damascus"'], [/"elven"/g, '"blued"'],
   [/"magicka"/g, '"spirit"'], [/Magicka/g, 'Spirit'], [/"Breton"/g, '"Townborn"'], [/"Redguard"/g, '"Marcher"'], [/"Nord"/g, '"Highlander"'], [/"Dark Elf"/g, '"Portborn"'], [/"High Elf"/g, '"Courtborn"'], [/"Wood Elf"/g, '"Forester"'], [/"Khajiit"/g, '"Wanderer"'], [/"Argonian"/g, '"Fenlander"'], [/"Spellsword"/g, '"Adept"'], [/"Mage"/g, '"Scholar"']];
+// A game saved in land that has changed since may leave its traveller in a river, a pit or a wall: the halved home country loaded into
+// today's (or the other way round), or a game saved beyond the home mountains before the land there was redrawn at half its spacing
+// (2026-12-08; LAND_REV 2, written with every save since). Such a traveller is set down on the nearest safe ground. A game saved in today's
+// home country and loaded into it is left exactly as it was.
+const LAND_REV = 2;
+function landMoved(data) { if (data.area && data.area.kind !== 'city') return false; const x = data.player.pos[0], z = data.player.pos[2];
+  if ((data.home || 'base') !== HOME_KIND) return Math.max(Math.abs(x), Math.abs(z)) > TG.R; // (the city and its fields are the same in both)
+  return (data.land || 1) < LAND_REV && homeOut(x, z) > 0; }
+// dry, gentle ground clear of water and of anything built: where a traveller can stand and walk off
+function groundSafe(x, z) {
+  const h = terrainH(x, z); if (h < SEA + 0.6 || terrainSlope(x, z) > 0.45 || hallWet(x, z)) return false;
+  const rv = riverNear(x, z, 40); if (rv && rv.d < rv.w / 2 + 2.5) return false;
+  for (const T of TOWNS) if (T.inside(x, z, 40) && h < T.wl() + 0.4) return false;
+  if (Math.abs(x - SITES[2].x) < 400 && Math.abs(z - SITES[2].z) < 400 && h < MERE.wl + 0.4) return false; // (Mirrormere's water)
+  return !queryCols(G.city, x - 1.2, z - 1.2, x + 1.2, z + 1.2).some(c => c.y1 > h + 0.4 && c.y0 < h + 1.8 && x > c.x0 - 0.8 && x < c.x1 + 0.8 && z > c.z0 - 0.8 && z < c.z1 + 0.8 && (!c.o || (([lx, lz]) => Math.abs(lx) < c.o.hx + 0.8 && Math.abs(lz) < c.o.hz + 0.8)(oLocal(c.o, x, z))));
+}
+function safeGround(x, z) {
+  if (groundSafe(x, z)) return null;
+  for (let r = 6; r <= 600; r += 6) { const n = Math.ceil(2 * Math.PI * r / 8), a0 = _h2(Math.round(x), Math.round(z), 77) * 6.283;
+    for (let k = 0; k < n; k++) { const a = a0 + k / n * 6.283, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (groundSafe(px, pz)) return [px, pz]; } }
+  const tp = Wild.trackPtsNear(x - 3000, z - 3000, x + 3000, z + 3000, 6); let b = null, bd = 1e18; for (const q of tp) { const d = (q[0] - x) ** 2 + (q[1] - z) ** 2; if (d < bd) { bd = d; b = q; } } // (failing that, the nearest way)
+  return b ? [b[0], b[1]] : null;
+}
 function readSave() { try { let s = localStorage.getItem(SAVE_KEY) || localStorage.getItem(OLD_SAVE_KEY); if (!s) return null; for (const [a, b] of RENAMED) s = s.replace(a, b); return JSON.parse(s); } catch (e) { return null; } }
 function saveGame() {
   if (!G.player || G.player.dead) { msg('You cannot save now.'); return false; }
@@ -13471,7 +13599,11 @@ function loadGame(data) {
     for (const q of G.quests) if (q.type === 'deliver' && q.status === 'active') q.status = 'failed';
     setTimeout(() => msg('Aldhaven has grown since this journey was recorded. You find yourself at the Grand Market.'), 400);
   }
-  setArea(area, P.pos.x, P.pos.z, P.yaw); if ((data.v || 1) >= 3) P.pos.y = Math.max(P.pos.y, sp.pos[1]);
+  setArea(area, P.pos.x, P.pos.z, P.yaw); let moved = false;
+  if (area === G.city && landMoved(data)) { if (homeOut(P.pos.x, P.pos.z) > 0) World.planBox(P.pos.x - 400, P.pos.z - 400, P.pos.x + 400, P.pos.z + 400); // (the country there planned first, or its rivers would not be known)
+    const to = safeGround(P.pos.x, P.pos.z); if (to) { setArea(area, to[0], to[1], P.yaw); moved = true; setTimeout(() => msg('The land has changed since this journey was recorded. You find your feet on firm ground near by.'), 400); } }
+  if ((data.v || 1) >= 3 && !moved) P.pos.y = Math.max(P.pos.y, sp.pos[1]);
+  if ((data.land || 1) < LAND_REV && G.flags.far) G.flags.far = {}; // (the places found beyond the home mountains before it was redrawn are gone)
   G.lastDistrict = G.area.kind === 'city' ? districtAt(P.pos.x, P.pos.z).id : null;
   msg('Game loaded.', 'good'); requestLock(false);
 }
@@ -13734,7 +13866,7 @@ function boot(hotData) {
   if (hotData && hotData.v && hotData.player) { loadGame(hotData); }
   else toTitle();
   requestAnimationFrame(frame);
-  window.__game = { FORT, FT, fortH, fortNat, fortField, fortDC, fortShore, fsd, wildFooting, terrainSlope, Survey, RG, RG_N, RG_KEYS, REGION, RP, RELIEF, RLAY, reliefAt, reliefLayers, regionShape, regionW, regionRaw, regionKind, regionIs, mereAt, torNear, fenBase, World, RIDGE, RQ, ridgeNear, ridgeAt, ridgeLand, RIM, homeOut, inBreach, homePassD, terrainLegacy: (x, z) => homePlan(() => terrainRaw(x, z)), homePlan, EDGES, rimDist, rimDist0, edgeFeat, rimEval, drainDir, tileI, tileJ, Settle, obbCorners, landAt, wildHeath, HALL, hallW, hallL, hallWet, siteWild, TOWNS, Music, Wild, LAND, SITES, Sites, siteWeight, coastZ, Travel, POI, Roads, terrainRaw, terrainBase, riverNear, routeWild, wildCult, G, UI, Quests, SFX, Input, MapView, loadGame, saveGame, beginNewGame, setArea, tryEnter, enterBuilding, spawnEnemy, interact, startAttack, startCast, carriageRoutes, travelBy, Touch, districtAt, setFlying, settings, terrainH, groundAt, collide, keepAshore, insideCity, toggleSheathe, THREE, camera: () => camera, renderer: () => renderer, siteNearD, siteStopD, SEA, MERE };
+  window.__game = { riverD, landCarve, HOME_HALF, HOME_KIND, HOME_K, wildReliefAt, SETTLE_K, LAND_REV, landMoved, groundSafe, safeGround, serialize, loadGame, FORT, FT, fortH, fortNat, fortField, fortDC, fortShore, fsd, wildFooting, terrainSlope, Survey, RG, RG_N, RG_KEYS, REGION, RP, RELIEF, RLAY, reliefAt, reliefLayers, regionShape, regionW, regionRaw, regionKind, regionIs, mereAt, torNear, fenBase, World, RIDGE, RQ, ridgeNear, ridgeAt, ridgeLand, RIM, homeOut, inBreach, homePassD, terrainLegacy: (x, z) => homePlan(() => terrainRaw(x, z)), homePlan, EDGES, rimDist, rimDist0, edgeFeat, rimEval, drainDir, tileI, tileJ, Settle, obbCorners, landAt, wildHeath, HALL, hallW, hallL, hallWet, siteWild, TOWNS, Music, Wild, LAND, SITES, Sites, siteWeight, coastZ, Travel, POI, Roads, terrainRaw, terrainBase, riverNear, routeWild, wildCult, G, UI, Quests, SFX, Input, MapView, loadGame, saveGame, beginNewGame, setArea, tryEnter, enterBuilding, spawnEnemy, interact, startAttack, startCast, carriageRoutes, travelBy, Touch, districtAt, setFlying, settings, terrainH, groundAt, collide, keepAshore, insideCity, toggleSheathe, THREE, camera: () => camera, renderer: () => renderer, siteNearD, siteStopD, SEA, MERE };
 }
 const _start = (data) => boot(data);
 const _hot = (() => { try { return window.claude && window.claude.hot; } catch (e) { return null; } })();

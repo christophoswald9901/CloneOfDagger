@@ -13,11 +13,19 @@
    same whichever chunk asks.
    ===================================================================== */
 const SETTLE_R = { village: [950, 1400], hamlet: [520, 850], city: [2200, 2900], town: [1400, 1850] }; // how far (in walking effort) the fields and the pasture reach
+// how close set the places are, of the home country's spacing: beyond it (since 2026-12-08) villages and hamlets stand half as far apart, and
+// each one's fields and pasture reach half as far, so the pattern of farm and wild is the same at half its size (the places keep their size)
+const SETTLE_K = { home: HOME_HALF ? 0.5 : 1, beyond: 0.5, homeVillage: HOME_HALF ? 0.7 : 1 }; // (the halved home: as beyond it, but its villages 0.7 as far apart as today's, as they stand beyond it with each kind's own spacing)
+// and how far each one's fields reach, of the home country's: a little more than half, so the farmland between the closer places still meets
+const SETTLE_REACH = { home: HOME_HALF ? 0.8 : 1, beyond: 0.62 }; // (the halved home's villages stand 0.7 as far apart: their fields reach 0.8 as far, so they meet)
 // the kinds of way, by the traffic they carry: a high road (gravel, between the towns and through the busiest country), a cart track,
 // a lane to the farms, and a green lane (two worn ruts in the grass, little used)
 const WAY = { track: 0, road: 1, lane: 2, green: 3 }, WAY_W = [3.4, 5.0, 2.5, 2.4];
 const SETTLE_NAMES = [['Ash', 'Bram', 'Cold', 'Elm', 'Fern', 'Gor', 'Hart', 'Kel', 'Lark', 'Mer', 'Oak', 'Rook', 'Sedge', 'Thorn', 'Wil', 'Bar', 'Dun', 'Hol', 'Brack', 'Stan', 'Ald', 'Bur', 'Cran', 'Ever', 'Fox', 'Lang', 'Mill', 'Nor', 'Sut', 'Wether'],
   ['ford', 'ham', 'wick', 'by', 'stead', 'ley', 'combe', 'thorpe', 'well', 'hollow', 'cote', 'mere', 'field', 'bridge', 'worth', 'ton', 'den', 'hurst']];
+// where the places stand close (beyond home, and in the halved home) a country has more of them than names to share out: more parts
+const SETTLE_NAMES_CLOSE = [[...SETTLE_NAMES[0], 'Ark', 'Bex', 'Chal', 'Clay', 'Dray', 'Eg', 'Fal', 'Gat', 'Hather', 'Hen', 'Ick', 'Kirk', 'Lid', 'Mar', 'Ned', 'Ock', 'Ox', 'Pen', 'Pres', 'Red', 'Rush', 'Sal', 'Shep', 'Tad', 'Wen', 'Wool'],
+  [...SETTLE_NAMES[1], 'bury', 'ing', 'stow', 'wold', 'ey', 'brook', 'hope', 'wood', 'ridge', 'holt']];
 function _chamfer(D, NI, NJ, C) { // distances on a grid from the cells set to 0 (two passes)
   const d1 = C, d2 = C * 1.4142;
   for (let j = 0; j < NJ; j++) for (let i = 0; i < NI; i++) { const k = j * NI + i; let v = D[k]; if (i > 0) v = Math.min(v, D[k - 1] + d1); if (j > 0) { v = Math.min(v, D[k - NI] + d1); if (i > 0) v = Math.min(v, D[k - NI - 1] + d2); if (i < NI - 1) v = Math.min(v, D[k - NI + 1] + d2); } D[k] = v; }
@@ -41,7 +49,7 @@ const SettleProto = {
     const EX = new Uint8Array(n), AR = new Float32Array(n), PA = new Float32Array(n), AR0 = home ? AR : new Float32Array(n); // (AR0: the land as it lies, before the custom of the country is counted) // EX 1: no one lives or farms here (sea, mountains, the city's own ground), 2: kept as it is (a landmark's or a town's ground)
     for (let j = 0; j < NJ; j++) { if (!home && World.due()) yield; for (let i = 0; i < NI; i++) {
       const k = j * NI + i, x = cx(i), z = cz(j), h = H[k];
-      if (h < SEA + 2.5 || x < K.x0 || x > K.x1 || z < K.z0 || z > K.z1 || Math.max(Math.abs(x), Math.abs(z)) < TG.R + 30 || coastZ(x) - z < 60 || (home ? rimDist(x, z) : rimEval(K.i, K.j, x, z) - 350) < 1000) { EX[k] = 1; continue; }
+      if (h < SEA + 2.5 || x < K.x0 || x > K.x1 || z < K.z0 || z > K.z1 || Math.max(Math.abs(x), Math.abs(z)) < TG.R + 30 || coastZ(x) - z < 60 || (home ? rimDist(x, z) : rimEval(K.i, K.j, x, z) - 350) < (home ? 1000 : 650)) { EX[k] = 1; continue; } // (beyond home the farms climb nearer the border ranges)
       if (townCore(x, z) > 0 || siteWild(x, z) > 0.05) { EX[k] = 2; continue; }
       const TL = wildTreeLine(x, z), sl = SL[k], expo = clamp(0.62 * ss(4, 30, TPI[k]) + 0.5 * ss(10, 90, TPL[k]), 0, 1), wet = WET[k];
       AR[k] = (1 - ss(0.06, 0.16, sl)) * (1 - ss(0.42, 0.8, expo)) * (1 - ss(0.5, 0.85, wet)) * (1 - ss(TL - 110, TL - 45, h)); // the plough: gentle, sheltered, drained, low
@@ -90,10 +98,11 @@ const SettleProto = {
     // the nearest point of a way (not a lane) to a place
     const wayPt = (x, z, r) => { const w = wayNear(x, z, r); if (!w) return null; const s2 = wayHash.query(w.x - 1, w.z - 1, w.x + 1, w.z + 1).find(s => s[4] === w.ti); const t = W.tracks[w.ti]; return t.lane ? null : { ti: ways.indexOf(t), q: s2 ? s2[5] : 1, d: w.d }; };
     const tiOf = t => W.tracks.indexOf(t);
+    const close = !home || HOME_HALF, parts = []; // (the parts of the names given, where the places stand close)
     const place = (c, kind) => {
       // (the custom of the country: villages or scattered hamlets, close set or far apart)
       if (!home) { const rw = regionW(c.x, c.z); if (rw && _h2(Math.round(c.x / 50), Math.round(c.z / 50), 7303 + WSEED) >= regionMix(rw, kind === 'village' ? RP.village : RP.hamlet)) return; }
-      const far = kind === 'village' ? 1900 : 1100; if (list.some(o => Math.hypot(o.x - c.x, o.z - c.z) < (o.kind === 'village' && kind === 'village' ? far : 1100))) return;
+      const sk = home ? SETTLE_K.home : SETTLE_K.beyond * regionP(c.x, c.z, kind === 'village' ? RP.vgap : RP.hgap), far = 1900 * (home ? SETTLE_K.homeVillage : sk); if (list.some(o => Math.hypot(o.x - c.x, o.z - c.z) < (o.kind === 'village' && kind === 'village' ? far : 1100 * sk))) return;
       let x = c.x, z = c.z, ti = -1, q = -1;
       const wp = wayPt(x, z, kind === 'village' ? 230 : 110);
       if (wp) { // on the way: the houses line it
@@ -101,8 +110,11 @@ const SettleProto = {
         for (const dq of [0, 8, -8, 16, -16, 26, -26, 40, -40]) { const qq = wp.q + dq; if (qq < 12 || qq > t.length - 12) continue; const [px, pz] = t[qq]; if (okSpot(px, pz)) { x = px; z = pz; ti = tiOf(t); q = qq; ok = true; break; } }
         if (!ok) return;
       } else if (!okSpot(x, z)) return;
-      if (list.some(o => Math.hypot(o.x - x, o.z - z) < (o.kind === 'village' && kind === 'village' ? far : 1050)) || cityOut(x, z) < 1150 || townOut(x, z) < 1150) return;
-      const name = (() => { for (let t = 0; t < 30; t++) { const nm = rng.pick(SETTLE_NAMES[0]) + rng.pick(SETTLE_NAMES[1]); if (!used.has(nm)) { used.add(nm); return nm; } } return 'Newton'; })();
+      if (list.some(o => Math.hypot(o.x - x, o.z - z) < (o.kind === 'village' && kind === 'village' ? far : 1050 * sk)) || cityOut(x, z) < 1150 || townOut(x, z) < 1150) return;
+      const name = (() => { const NM = close ? SETTLE_NAMES_CLOSE : SETTLE_NAMES; for (let t = 0; t < (close ? 45 : 30); t++) { const a = rng.pick(NM[0]), b = rng.pick(NM[1]), nm = a + b; if (used.has(nm)) continue;
+          // (where they stand close: no Millley, Holhollow or Sedgeey; a first part once in the country if it can be, else not twice within some 4 km; no ending more than three times)
+          if (close && t < 36 && (/(.)\1\1/i.test(nm) || b.startsWith(a.toLowerCase()) || /[aeiouy]$/i.test(a) && /^[aeiouy]/.test(b) || parts.filter(e => e[1] === b).length >= 3 || parts.some(e => e[0] === a && (t < 18 || Math.hypot(e[2] - x, e[3] - z) < 4000)))) continue;
+          used.add(nm); if (close) parts.push([a, b, x, z]); return nm; } return 'Newton'; })();
       list.push({ kind, x, z, ti, q, name, id: (kind === 'village' ? 'v' : 'h') + Math.round(x) + '_' + Math.round(z), score: c.s });
     };
     { let nc = 0; for (const c of cand) { if (!home && World.due()) yield; if (cityOut(c.x, c.z) > 1700 && townOut(c.x, c.z) > 1600) place(c, 'village'); } }
@@ -120,14 +132,16 @@ const SettleProto = {
       for (let t = 0; t <= L; t += 3) { const x = lerp(ax, bx, t / (L || 1)), z = lerp(az, bz, t / (L || 1)); if (hs.some(o => circleObb(x, z, 5, o))) return false; } return true; };
     const joinPt = (px, pz, ex, ez) => { const c = []; for (const s of wayHash.query(ex - 150, ez - 150, ex + 150, ez + 150)) for (const f of [0, 0.5, 1]) { const x = lerp(s[0], s[2], f), z = lerp(s[1], s[3], f); c.push([Math.hypot(x - ex, z - ez), x, z]); }
       const q0 = wayNear(ex, ez, 150); if (q0) c.push([q0.d, q0.x, q0.z]); c.sort((a, b) => a[0] - b[0]);
-      for (const [, x, z] of c) if (clearLine(px, pz, x, z)) return [x, z]; return null; };
+      for (const [, x, z] of c) { if (wetAt(x, z)) continue; if (clearLine(px, pz, x, z)) return [x, z]; } return null; };
+    // a lane does not join a way where it is out over a river too wide to wade, on its bridge: it would wade in to reach it (today's home country keeps its plan)
+    const dryJoin = !home || HOME_HALF, wetAt = (x, z) => dryJoin && (rv => !!rv && rv.w >= 4.5 && rv.d < rv.w / 2 + 4)(riverNear(x, z, 30));
     const route = (from, to, seed, BX = 16) => {
       const s = cellOf(from[0], from[1]), g = to ? cellOf(to[0], to[1]) : -1; if (s < 0) return null;
       const si = s % NI, sj = (s - si) / NI, gi = g >= 0 ? g % NI : 0, gj = g >= 0 ? (g - gi) / NI : 0, B = BX; // a box round the two ends
       const i0 = Math.max(0, Math.min(si, g >= 0 ? gi : si) - B), i1 = Math.min(NI - 1, Math.max(si, g >= 0 ? gi : si) + B), j0 = Math.max(0, Math.min(sj, g >= 0 ? gj : sj) - B), j1 = Math.min(NJ - 1, Math.max(sj, g >= 0 ? gj : sj) + B);
       const stamp = ++RT.n, dist = RT.dist, prev = RT.prev, seen = RT.seen, h2 = new _Heap(); seen[s] = stamp; dist[s] = 0; prev[s] = -1; h2.push(0, s); let end = -1, it = 0;
       while (h2.size && it++ < 60000) { const k = h2.pop(), d = dist[k], i = k % NI, j = (k - i) / NI;
-        if (k === g || (WAY[k] && Math.hypot(i - si, j - sj) > 1.6)) { end = k; break; }
+        if (k === g || (WAY[k] && !(dryJoin && WR[k]) && Math.hypot(i - si, j - sj) > 1.6)) { end = k; break; } // (and not where the way is on its bridge)
         for (let e = 0; e < 8; e++) { const a = i + DI[e], b = j + DJ[e]; if (a < i0 || b < j0 || a > i1 || b > j1) continue; const q = b * NI + a; if (H[q] < SEA + 0.5 || EX[q] === 2) continue;
           const len = e < 4 ? C : C * 1.4142, gr = Math.abs(H[q] - H[k]) / len, c = len * (1 + (gr / 0.08) ** 2 + (WR[q] ? 25 : 0) + (SD[q] < 30 ? 0.6 : 0) + (EX[q] ? 4 : 0) + (HC.has(q) ? 6 : 0) + 0.3 * _h2(a, b, seed)) - (WAY[q] ? len * 0.3 : 0);
           const nd = d + c; if (seen[q] !== stamp || nd < dist[q]) { seen[q] = stamp; dist[q] = nd; prev[q] = k; h2.push(nd + (g >= 0 ? Math.hypot(a - gi, b - gj) * C * 0.95 : 0), q); } } }
@@ -135,7 +149,7 @@ const SettleProto = {
       const cells = []; for (let k = end; k >= 0; k = prev[k]) cells.push(k); cells.reverse();
       const pts = [from.slice(), ...cells.slice(1, -1).map(k => { const i = k % NI; return [cx(i), cz((k - i) / NI)]; })];
       const [ex, ez] = (() => { const k = cells[cells.length - 1], i = k % NI; return [cx(i), cz((k - i) / NI)]; })();
-      if (end === g) pts.push(to.slice()); else { const p = pts[pts.length - 1], j = joinPt(p[0], p[1], ex, ez); pts.push(j || [ex, ez]); }
+      if (end === g && !wetAt(to[0], to[1])) pts.push(to.slice()); else { const p = pts[pts.length - 1], j = joinPt(p[0], p[1], ex, ez); pts.push(j || [ex, ez]); }
       return pts;
     };
     const addLane = (pts, spur) => {
@@ -151,12 +165,12 @@ const SettleProto = {
       while (todo.length) { if (!home) yield; let bi = -1, bd = 1e9; todo.forEach((S, q) => { if (S.w && S.w.d < bd) { bd = S.w.d; bi = q; } }); if (bi < 0) { for (const S of todo) S.dead = true; break; }
         const S = todo.splice(bi, 1)[0], bw = S.w; delete S.w;
         const r = route([S.x, S.z], [bw.x, bw.z], 7330 + list.indexOf(S), Math.ceil(bd / C) + 10), L = r && addLane(r);
-        if (L) { S.ti = W.tracks.length + lanes.indexOf(L); S.own = L; { const want = Math.min(L.length - 3, 2 + Math.round((S.kind === 'village' ? 5 : 3.5) * 7)); S.q = 2; for (let d = 0; d < L.length; d++) { const q = want + (d % 2 ? -1 : 1) * Math.ceil(d / 2); if (q < 2 || q > L.length - 3) continue; if (!riverNear(L[q][0], L[q][1], 30)) { S.q = q; break; } } } // (its middle on dry ground)
-          for (const o of todo) for (let q = 0; q < L.length; q += 3) { const d = Math.hypot(L[q][0] - o.x, L[q][1] - o.z); if (!o.w || d < o.w.d) o.w = { d, x: L[q][0], z: L[q][1] }; } } else S.dead = true; } // (a lane laid is a way the others may join)
+        if (L) { S.ti = W.tracks.length + lanes.indexOf(L); S.own = L; { const want = Math.min(L.length - 3, 2 + Math.round((S.kind === 'village' ? 5 : 3.5) * 7)); S.q = 2; for (let d = 0; d < L.length; d++) { const q = want + (d % 2 ? -1 : 1) * Math.ceil(d / 2); if (q < 2 || q > L.length - 3) continue; if (!riverNear(L[q][0], L[q][1], 30) && !(dryJoin && terrainRaw(L[q][0], L[q][1]) < SEA + 2.5)) { S.q = q; break; } } } // (its middle on dry ground, and not down on the flats of a river's mouth)
+          for (const o of todo) for (let q = 0; q < L.length; q += 3) { const d = Math.hypot(L[q][0] - o.x, L[q][1] - o.z); if (d < (o.w ? o.w.d : 1e9) && wetAt(L[q][0], L[q][1])) continue; if (!o.w || d < o.w.d) o.w = { d, x: L[q][0], z: L[q][1] }; } } else S.dead = true; } // (a lane laid is a way the others may join)
       for (let q = list.length - 1; q >= 0; q--) if (list[q].dead) list.splice(q, 1); }
     prof.push(['placeLanes', performance.now()]); if (!home) yield;
     /* ---- each place's territory: the land nearer to it than to any other, in walking effort ---- */
-    const owners = [...list]; for (const o of list) o.spread = home ? 1 : regionP(o.x, o.z, RP.spread);
+    const owners = [...list]; for (const o of list) o.spread = home ? SETTLE_REACH.home : SETTLE_REACH.beyond * regionP(o.x, o.z, RP.spread);
     if (home) { owners.push({ kind: 'city', x: 0, z: 0 }); for (const Tn of TOWNS) owners.push({ kind: 'town', x: Tn.x, z: Tn.z, town: Tn }); }
     const D = new Float32Array(n).fill(Infinity), OWN = new Int16Array(n).fill(-1), hp = new _Heap();
     const src = (k, o) => { if (k < 0 || H[k] < SEA) return; D[k] = 0; OWN[k] = o; hp.push(0, k); };
@@ -215,7 +229,7 @@ const SettleProto = {
       return flatAt(x, z, 7, 6);
     };
     for (const f of W.endFarms) { const k = cellOf(f.x, f.z), F = { x: f.x, z: f.z, ang: f.ang, end: true, owner: k >= 0 ? OWN[k] : -1 }; farms.push(F); farmHash.add(F, [f.x, f.z, f.x, f.z]); }
-    { const order = []; for (let k = 0; k < n; k++) if (USE[k] && OWN[k] >= 0) { const i = k % NI, j = (k - i) / NI, td = W.trackD(cx(i), cz(j)); order.push([_h2(i, j, 7350 + WSEED) - (td > 30 && td < 170 ? 0.45 : 0), k]); } // (those beside a way first: walking it, you pass them) order.sort((a, b) => a[0] - b[0]);
+    { const order = []; for (let k = 0; k < n; k++) if (USE[k] && OWN[k] >= 0) { const i = k % NI, j = (k - i) / NI, td = W.trackD(cx(i), cz(j)); order.push([_h2(i, j, 7350 + WSEED) - (td > 30 && td < 170 ? (close ? 0.75 : 0.45) : 0), k]); } // (those beside a way first: walking it, you pass them; where they stand close, nearly all of them) order.sort((a, b) => a[0] - b[0]);
       let nf = 0; for (const [hv, k] of order) {
         if (!home && World.due()) yield;
         const oi = OWN[k], o = owners[oi]; if (o.fcap === undefined) o.fcap = home ? cap[o.kind] : Math.round(cap[o.kind] * regionP(o.x, o.z, RP.farms));
@@ -322,7 +336,7 @@ const SettleProto = {
     yield;
     // the kind of each point of each way, with no stretch of high road shorter than some 150 m
     const ROAD = 9, km = [0, 0, 0, 0]; this.milestones = [];
-    TT.forEach((T, ti) => {
+    for (let ti = 0; ti < TT.length; ti++) { if (!K.home && World.due()) yield; const T = TT[ti];
       const L = T.length, cls = new Uint8Array(L), green = T.lane && !T.spur && !this.list.some(S => S.own === T) && (K.home ? _h2(ti, L, 7500 + WSEED) < 0.5 || terrainRaw(T[L >> 1][0], T[L >> 1][1]) > 75 : _h2(ti, L, 7500 + WSEED) < regionP(T[L >> 1][0], T[L >> 1][1], RP.green));
       for (let q = 0; q < L; q++) { const w = WT[off[ti] + q]; cls[q] = !T.lane ? (w >= ROAD ? WAY.road : WAY.track) : w >= 2.5 ? WAY.track : green ? WAY.green : WAY.lane; }
       if (T.fixedN) { const S = SITES.find(s => s.id === T.site); if (S && S.wayKind != null) for (let q = 0; q < T.fixedN; q++) cls[q] = S.wayKind; } // a landmark's own way is of the kind it was built as
@@ -332,7 +346,7 @@ const SettleProto = {
       let run = 0; for (let q = 1; q < L - 1; q++) { if (cls[q] !== WAY.road) { run = 0; continue; } run += Math.hypot(T[q][0] - T[q - 1][0], T[q][1] - T[q - 1][1]); if (run < 1400) continue; run = 0;
         const [ax, az] = T[q - 1], [bx, bz] = T[q + 1], l = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / l, nz = (bx - ax) / l, x = T[q][0] + nx * 3.6, z = T[q][1] + nz * 3.6;
         if (!riverNear(x, z, 12) && !Wy.bridges.some(b => Math.hypot(b.x - x, b.z - z) < b.half + 8)) this.milestones.push({ x, z, ang: Math.atan2(bx - ax, bz - az), seed: ti * 977 + q }); }
-    });
+    }
     for (const b of Wy.bridges) { const T = TT[b.ti]; if (T.cls && T.cls[clamp(b.q, 0, T.length - 1)] === WAY.road) b.stone = true; } // the high roads cross the rivers on stone
     yield;
     // hollow ways: where a lane or a track climbs a slope its bed has worn down below the fields, a metre or two, between banks;
@@ -340,19 +354,19 @@ const SettleProto = {
     const jh = new SHash(48); for (const p of junc) jh.add(p, [p[0], p[1], p[0], p[1]]);
     const calm = (x, z) => jh.query(x - 45, z - 45, x + 45, z + 45).some(p => Math.hypot(p[0] - x, p[1] - z) < 45) || this.list.some(S => Math.hypot(S.x - x, S.z - z) < 170) || this.farmHash.query(x - 50, z - 50, x + 50, z + 50).length > 0 || riverNear(x, z, 45) || Wy.bridges.some(b => Math.hypot(b.x - x, b.z - z) < b.half + 50);
     let sunk = 0;
-    TT.forEach((T, ti) => {
-      const L = T.length, H = Wy.trackH[ti]; if (!H || L < 30 || !T.cls) return; let any = false; const sk = new Float32Array(L);
+    for (let ti = 0; ti < TT.length; ti++) { if (!K.home && World.due()) yield; const T = TT[ti];
+      const L = T.length, H = Wy.trackH[ti]; if (!H || L < 30 || !T.cls) continue; let any = false; const sk = new Float32Array(L);
       for (let q = 12; q < L - 12; q++) { const c = T.cls[q]; if (c === WAY.road) continue; const g = Math.abs(H[Math.min(L - 1, q + 5)] - H[Math.max(0, q - 5)]) / 30; if (g < 0.045) continue;
         sk[q] = (c === WAY.track ? 1.3 : 2.1) * smoothstep(0.045, 0.11, g) * (K.home ? 1 : regionP(T[q][0], T[q][1], RP.sunk)); any = true; }
       // through the fen a way runs on a causeway, raised above the wet (a negative sinking)
       let cw = null; if (!K.home) for (let q = 0; q < L; q += 4) { const f = regionIs(T[q][0], T[q][1], RG.fen); if (f > 0.55 && !riverNear(T[q][0], T[q][1], 40)) { if (!cw) cw = new Float32Array(L); const v = (c0 => c0 === WAY.road ? 1.1 : c0 === WAY.green ? 0.45 : 0.8)(T.cls[q]) * smoothstep(0.55, 0.85, f); for (let k = q; k < Math.min(L, q + 4); k++) cw[k] = v; } }
-      if (!any && !cw) return;
+      if (!any && !cw) continue;
       for (let q = 0; q < L; q += 3) if (sk[q] > 0 || sk[Math.min(L - 1, q + 1)] > 0 || sk[Math.min(L - 1, q + 2)] > 0) { if (calm(T[q][0], T[q][1])) for (let k = Math.max(0, q - 3); k <= Math.min(L - 1, q + 5); k++) sk[k] = -1; }
       for (let q = 0; q < L; q++) if (sk[q] < 0) sk[q] = 0;
       const out = new Float32Array(L); for (let q = 0; q < L; q++) { let a = 0, n = 0; for (let k = -9; k <= 9; k++) { const v = sk[clamp(q + k, 0, L - 1)]; a += v; n++; } out[q] = a / n * Math.min(1, q / 12, (L - 1 - q) / 12); } // (in and out of it gradually)
       if (cw) for (let q = 0; q < L; q++) { let a = 0; for (let k = -6; k <= 6; k++) a += cw[clamp(q + k, 0, L - 1)]; if (out[q] < 0.05) out[q] = -a / 13 * Math.min(1, q / 10, (L - 1 - q) / 10); }
       let m = 0; for (let q = 0; q < L; q++) m = Math.max(m, Math.abs(out[q])); if (m > 0.2) { T.sink = out; for (let q = 1; q < L; q++) if (out[q] > 0.6) sunk += 3; }
-    });
+    }
     this.wayKm = { road: Math.round(km[1]), track: Math.round(km[0]), lane: Math.round(km[2]), green: Math.round(km[3]), hollow: Math.round(sunk / 1000), ms: Math.round(performance.now() - t0) };
   },
   // the nearest seed of a field system (the lattice a place belongs to)

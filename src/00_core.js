@@ -82,9 +82,14 @@ const G = {
 const SETTINGS_KEY = 'onecity_aldhaven_settings', OLD_SETTINGS_KEY = 'onecity_daggerfall_settings'; // (settings and saves made under the old name are still read)
 const SAVE_KEY = 'onecity_aldhaven_save', OLD_SAVE_KEY = 'onecity_daggerfall_save';
 const NEWS_KEY = 'onecity_aldhaven_news'; // the newest entry of What's new this device has seen
-const settings = { pixelScale: 0, sens: 1, music: 0.5, musicPauses: true, sfx: 0.8, fov: 70, invertY: false, touch: 0, touchSize: 1, showRPG: false, travelSpeed: 20, dbgFly: false, dbgStamina: false, dbgNoFall: true, dbgNoClip: false };
+const settings = { pixelScale: 0, sens: 1, music: 0.5, musicPauses: true, sfx: 0.8, fov: 70, invertY: false, touch: 0, touchSize: 1, showRPG: false, travelSpeed: 20, dbgFly: false, dbgStamina: false, dbgNoFall: true, dbgNoClip: false, homeHalf: false };
 // the minimalist interface hides character stats and combat until Settings → Interface turns them back on
 const rpgUI = () => !!settings.showRPG;
+// the home country at half its spacing (2026-12-08, built beside today's for the user to choose): ?home=half, or Settings → Debug (which
+// takes effect when the page is next loaded; ?home=base overrides it). Its hills, ranges and valleys stand half as far apart, and so do
+// its villages, hamlets and small places; Aldhaven, Corrinvale, the landmarks and the mountains round it stay where they are
+const HOME_HALF = (() => { try { const q = new URLSearchParams(location.search).get('home'); if (q) return q === 'half'; const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); return !!(s && s.homeHalf); } catch (e) { return false; } })();
+const HOME_KIND = HOME_HALF ? 'half' : 'base';
 function loadSettings() {
   try { const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || localStorage.getItem(OLD_SETTINGS_KEY) || 'null'); if (s) Object.assign(settings, s); } catch (e) { /* storage unavailable */ }
 }
