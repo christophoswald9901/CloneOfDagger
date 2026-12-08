@@ -4,8 +4,8 @@ Branch `claude/regions-fdccef`, cut from `claude/endless-world-ce1a5e` (PR 3). W
 
 ## Design
 - **One field** (`src/03_regions.js`). `regionW(x, z)` gives the weights of five kinds of country at a point: heart (the home country's own character), downs, fen, moor, weald. It is a function of position alone, so every country's plan reads the same answer and neighbours agree at their borders without knowing each other.
-- **How the field is made** (`regionRaw`). A cellular field: a lattice of 5.6 km cells turned 0.47 rad against the countries' lattice, each cell's middle jittered, the input position warped by up to about 950 m. A cell's kind is drawn by hash from `REGION.share`. Cells of the same kind that touch run together, so regions come out at one to a few cells across (roughly 15 to 60 minutes' walk), irregular.
-- **Edges.** Weights blend between cells. The breadth of the blend is the mean of the kinds' own breadths (`REGION.edge`): about 1.5 km into heart, moor and weald, about 600 m into downs, about 400 m into fen. Along part of a downs edge the height comes on over about 250 m (a scarp); elsewhere it shades off.
+- **How the field is made** (`regionRaw`). A cellular field: a lattice of 2.8 km cells turned 0.47 rad against the countries' lattice, each cell's middle jittered, the input position warped by up to about 475 m (5.6 km and 950 m until 2026-12-08, when item 14 halved the spacing of everything large beyond home). A cell's kind is drawn by hash from `REGION.share`. Cells of the same kind that touch run together, so regions come out at one to a few cells across (roughly 10 to 35 minutes' walk; along a straight line the leading kind changes about every 2.4 km), irregular.
+- **Edges.** Weights blend between cells. The breadth of the blend is the mean of the kinds' own breadths (`REGION.edge`): about 750 m into heart, moor and weald, about 300 m into downs, about 200 m into fen (twice that until 2026-12-08). Along part of a downs edge the height comes on over about 250 m (a scarp); elsewhere it shades off.
 - **Speed.** The weights are kept on an 80 m grid in tiles made on demand (`regionTile`), and read bilinearly. The ground is asked for millions of times, so `regionW` must stay cheap.
 - **Parameters.** `RP` holds one row per property with a value per kind. `regionP(x, z, RP.row)` mixes them by the weights. `RG_BOUND` says what bounds a field; `RG_BUILD` what people build with. Change the look of a kind there.
 - **Picking by weight.** Things that cannot blend (a house's walls, hedge or wall) pick one kind with a hash draw against the weights (`regionPick`), so they change over a border one by one, not at a line.
@@ -27,7 +27,7 @@ To let the look of neighbouring regions (turf, trees, walls) reach into the home
 | Turf | pale | dark, tawny sedge beds | tawny, dark bog | deep green |
 | Trees | beech | willow | birch, thorn, pine | oak |
 | Fields | 1.9 x the size, mostly open, no hedges | 1.5 x, no hedges | little plough, dry-stone walls | 0.72 x, hedges with many trees |
-| Settlement | villages, few hamlets and farms | fewer of each, on dry ground | no villages; hamlets and farms | few villages; many hamlets and farms |
+| Settlement | villages (1.3 x as far apart as in the heart), few hamlets and farms | fewer of each, on dry ground (villages 1.5 x as far apart) | no villages; hamlets and farms | few villages (1.4 x as far apart); many hamlets and farms (hamlets 0.8 x as far apart) |
 | Building | pale stone and plaster, pale thatch | brick, board, red tile, reed | grey stone and slate, one storey | timber frame, brick, tile |
 | Ways | most farm lanes green; deeper hollows | raised causeways, no hollows | most lanes green | hollow ways 1.6 x as deep |
 

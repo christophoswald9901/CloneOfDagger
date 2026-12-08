@@ -226,7 +226,7 @@ async def main():
         files = []
         for name, (x, z, yaw, pitch, fly) in views.items():
             if ONLY and name not in ONLY: continue
-            args = json.dumps([x, z, yaw, pitch, fly, ARC.get(name, 0), 1.5 if SET in ('town', 'hall') else 8, name])  # (8 m clear of trunks and walls, so no sprite fills the frame)
+            args = json.dumps([x, z, yaw, pitch, fly, ARC.get(name, 0), 1.5 if SET in ('town', 'hall') or (SET == 'walk' and 'way_' in name) else 8, name])  # (8 m clear of trunks and walls, so no sprite fills the frame; a walk along a way stays on it)
             where = await c.ev(PLACE.replace('ARGS', args))
             if not where or str(where).startswith('ERR'): print(seed, name, 'placement failed:', str(where)[:200]); continue  # never pass a stuck view off as a real one
             await asyncio.sleep(float(os.environ.get('WAIT', '6')))

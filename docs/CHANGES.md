@@ -9,7 +9,7 @@ How to add an entry (every merge to main that changes the game adds one, before 
 - `python3 build.py` reads this file and refuses one whose numbers don't count down by one to 1 or whose dates run backwards.
 
 ## 25 · 2026-12-08
-Beyond the home mountains the land changes twice as often on foot: its kinds of country are half the size, and villages, hamlets and the small places to stumble on stand half as far apart. Places found out there in an older game are forgotten, and a traveller saved there is set down on firm ground.
+Beyond the home mountains the land changes twice as often on foot: its kinds of country are half the size, villages, hamlets and the small places to stumble on stand half as far apart, and the roads pass wayside crosses, shrines and wells, with windmills on the rises and sheepfolds on the grazing. Places found out there in an older game are forgotten, and a traveller saved there is set down on firm ground. Settings → Debug has a halved home country to try.
 
 ## 24 · 2026-12-08
 The title screen shows the version, and *What's new* lists what has changed (marked "new" until you have looked). The title reads just "Aldhaven" for now.

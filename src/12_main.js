@@ -296,7 +296,7 @@ function ambush() {
 function serialize() {
   const P = G.player;
   return {
-    v: 3, land: LAND_REV, time: G.time, flags: G.flags, quests: G.quests, wanted: G.wanted, bState: G.bState, weather: G.weather, weatherDay: G.weatherDay,
+    v: 3, land: LAND_REV, ...(HOME_HALF ? { home: HOME_KIND } : {}), time: G.time, flags: G.flags, quests: G.quests, wanted: G.wanted, bState: G.bState, weather: G.weather, weatherDay: G.weatherDay,
     player: { ...P, pos: [P.pos.x, P.pos.y, P.pos.z], equipIds: Object.fromEntries(Object.entries(P.equip).map(([k, v]) => [k, v ? v.id : null])), equip: undefined, swingT: -1, castT: -1 },
     area: G.area.kind === 'interior' ? { kind: 'interior', id: G.area.building.id } : G.area.kind === 'land' ? { kind: 'land', id: G.area.landId } : { kind: G.area.kind },
   };
@@ -305,11 +305,13 @@ function serialize() {
 const RENAMED = [[/Daggerfall/g, 'Aldhaven'], [/the Iliac Bay|Iliac Bay/g, 'Merrow Bay'], [/Arkay/g, 'Saint Hallam'], [/Mages Guild/g, 'Philosophers’ Society'], [/Fighters Guild/g, 'Fencing School'], [/Lysandus/g, 'Aldwin'], [/Gothryd/g, 'Ottmar'], [/Vharzal/g, 'Corvin Ash'],
   [/Soul Gem/g, 'Black Stone'], [/Emperor/g, 'Stadtholder'], [/a Welkynd Stone/g, 'the Great Burning-Glass'], [/\bDaedric\b/g, 'Meteoric'], [/\bEbony\b/g, 'Blackened'], [/\bDwarven\b/g, 'Damascus'], [/\bElven\b/g, 'Blued'], [/"daedric"/g, '"meteoric"'], [/"ebony"/g, '"blackened"'], [/"dwarven"/g, '"damascus"'], [/"elven"/g, '"blued"'],
   [/"magicka"/g, '"spirit"'], [/Magicka/g, 'Spirit'], [/"Breton"/g, '"Townborn"'], [/"Redguard"/g, '"Marcher"'], [/"Nord"/g, '"Highlander"'], [/"Dark Elf"/g, '"Portborn"'], [/"High Elf"/g, '"Courtborn"'], [/"Wood Elf"/g, '"Forester"'], [/"Khajiit"/g, '"Wanderer"'], [/"Argonian"/g, '"Fenlander"'], [/"Spellsword"/g, '"Adept"'], [/"Mage"/g, '"Scholar"']];
-// A game saved in land that has changed since may leave its traveller in a river, a pit or a wall: a game saved beyond the home mountains
-// before the land there was redrawn at half its spacing (2026-12-08; LAND_REV 2, written with every save since). Such a traveller is set
-// down on the nearest safe ground. A game saved in the home country is left exactly as it was.
+// A game saved in land that has changed since may leave its traveller in a river, a pit or a wall: the halved home country loaded into
+// today's (or the other way round), or a game saved beyond the home mountains before the land there was redrawn at half its spacing
+// (2026-12-08; LAND_REV 2, written with every save since). Such a traveller is set down on the nearest safe ground. A game saved in today's
+// home country and loaded into it is left exactly as it was.
 const LAND_REV = 2;
 function landMoved(data) { if (data.area && data.area.kind !== 'city') return false; const x = data.player.pos[0], z = data.player.pos[2];
+  if ((data.home || 'base') !== HOME_KIND) return Math.max(Math.abs(x), Math.abs(z)) > TG.R; // (the city and its fields are the same in both)
   return (data.land || 1) < LAND_REV && homeOut(x, z) > 0; }
 // dry, gentle ground clear of water and of anything built: where a traveller can stand and walk off
 function groundSafe(x, z) {
@@ -351,7 +353,8 @@ function loadGame(data) {
     setTimeout(() => msg('Aldhaven has grown since this journey was recorded. You find yourself at the Grand Market.'), 400);
   }
   setArea(area, P.pos.x, P.pos.z, P.yaw); let moved = false;
-  if (area === G.city && landMoved(data)) { const to = safeGround(P.pos.x, P.pos.z); if (to) { setArea(area, to[0], to[1], P.yaw); moved = true; setTimeout(() => msg('The land has changed since this journey was recorded. You find your feet on firm ground near by.'), 400); } }
+  if (area === G.city && landMoved(data)) { if (homeOut(P.pos.x, P.pos.z) > 0) World.planBox(P.pos.x - 400, P.pos.z - 400, P.pos.x + 400, P.pos.z + 400); // (the country there planned first, or its rivers would not be known)
+    const to = safeGround(P.pos.x, P.pos.z); if (to) { setArea(area, to[0], to[1], P.yaw); moved = true; setTimeout(() => msg('The land has changed since this journey was recorded. You find your feet on firm ground near by.'), 400); } }
   if ((data.v || 1) >= 3 && !moved) P.pos.y = Math.max(P.pos.y, sp.pos[1]);
   if ((data.land || 1) < LAND_REV && G.flags.far) G.flags.far = {}; // (the places found beyond the home mountains before it was redrawn are gone)
   G.lastDistrict = G.area.kind === 'city' ? districtAt(P.pos.x, P.pos.z).id : null;
@@ -616,7 +619,7 @@ function boot(hotData) {
   if (hotData && hotData.v && hotData.player) { loadGame(hotData); }
   else toTitle();
   requestAnimationFrame(frame);
-  window.__game = { riverD, landCarve, SETTLE_K, LAND_REV, landMoved, groundSafe, safeGround, serialize, loadGame, FORT, FT, fortH, fortNat, fortField, fortDC, fortShore, fsd, wildFooting, terrainSlope, Survey, RG, RG_N, RG_KEYS, REGION, RP, RELIEF, RLAY, reliefAt, reliefLayers, regionShape, regionW, regionRaw, regionKind, regionIs, mereAt, torNear, fenBase, World, RIDGE, RQ, ridgeNear, ridgeAt, ridgeLand, RIM, homeOut, inBreach, homePassD, terrainLegacy: (x, z) => homePlan(() => terrainRaw(x, z)), homePlan, EDGES, rimDist, rimDist0, edgeFeat, rimEval, drainDir, tileI, tileJ, Settle, obbCorners, landAt, wildHeath, HALL, hallW, hallL, hallWet, siteWild, TOWNS, Music, Wild, LAND, SITES, Sites, siteWeight, coastZ, Travel, POI, Roads, terrainRaw, terrainBase, riverNear, routeWild, wildCult, G, UI, Quests, SFX, Input, MapView, loadGame, saveGame, beginNewGame, setArea, tryEnter, enterBuilding, spawnEnemy, interact, startAttack, startCast, carriageRoutes, travelBy, Touch, districtAt, setFlying, settings, terrainH, groundAt, collide, keepAshore, insideCity, toggleSheathe, THREE, camera: () => camera, renderer: () => renderer, siteNearD, siteStopD, SEA, MERE };
+  window.__game = { riverD, landCarve, HOME_HALF, HOME_KIND, HOME_K, wildReliefAt, SETTLE_K, LAND_REV, landMoved, groundSafe, safeGround, serialize, loadGame, FORT, FT, fortH, fortNat, fortField, fortDC, fortShore, fsd, wildFooting, terrainSlope, Survey, RG, RG_N, RG_KEYS, REGION, RP, RELIEF, RLAY, reliefAt, reliefLayers, regionShape, regionW, regionRaw, regionKind, regionIs, mereAt, torNear, fenBase, World, RIDGE, RQ, ridgeNear, ridgeAt, ridgeLand, RIM, homeOut, inBreach, homePassD, terrainLegacy: (x, z) => homePlan(() => terrainRaw(x, z)), homePlan, EDGES, rimDist, rimDist0, edgeFeat, rimEval, drainDir, tileI, tileJ, Settle, obbCorners, landAt, wildHeath, HALL, hallW, hallL, hallWet, siteWild, TOWNS, Music, Wild, LAND, SITES, Sites, siteWeight, coastZ, Travel, POI, Roads, terrainRaw, terrainBase, riverNear, routeWild, wildCult, G, UI, Quests, SFX, Input, MapView, loadGame, saveGame, beginNewGame, setArea, tryEnter, enterBuilding, spawnEnemy, interact, startAttack, startCast, carriageRoutes, travelBy, Touch, districtAt, setFlying, settings, terrainH, groundAt, collide, keepAshore, insideCity, toggleSheathe, THREE, camera: () => camera, renderer: () => renderer, siteNearD, siteStopD, SEA, MERE };
 }
 const _start = (data) => boot(data);
 const _hot = (() => { try { return window.claude && window.claude.hot; } catch (e) { return null; } })();

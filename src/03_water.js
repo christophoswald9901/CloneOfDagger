@@ -119,7 +119,11 @@ function trimHomeRivers() {
   const L = LAND, S = L.segs; let cut = 0;
   for (const R of L.rivers) { let q0 = 0; while (q0 < R.P.length && rimDist0(R.P[q0][0], R.P[q0][1]) < -330) q0++; if (!q0) continue; cut++;
     R.full = { P: R.P, w: R.w, wl: R.wl }; q0 = Math.min(q0, R.P.length - 2); R.P = R.P.slice(q0); R.w = R.w.slice(q0); R.wl = R.wl.slice(q0); }
-  for (let o = 0; o < S.length; o += LS) if (rimDist0(S[o], S[o + 1]) < -330 && rimDist0(S[o + 2], S[o + 3]) < -330) { S[o + 6] = 0; S[o + 7] = 0; S[o + 8] = 0; S[o + 9] = 0; } // their valleys with them
+  // (in the halved home a river kept may wander into the band in mid-course: there its valley stays, or it would run in a trench)
+  const kept = HOME_HALF ? new SHash(60) : null; if (kept) for (const R of L.rivers) for (let q = 0; q < R.P.length; q += 2) { const [x, z] = R.P[q]; kept.add([x, z], [x, z, x, z]); }
+  const keep = o => { if (!kept) return false; const mx = (S[o] + S[o + 2]) / 2, mz = (S[o + 1] + S[o + 3]) / 2, r = Math.hypot(S[o + 2] - S[o], S[o + 3] - S[o + 1]) / 2 + S[o + 6] + 25;
+    return kept.query(mx - r, mz - r, mx + r, mz + r).some(p => Math.hypot(p[0] - mx, p[1] - mz) < r); };
+  for (let o = 0; o < S.length; o += LS) if (rimDist0(S[o], S[o + 1]) < -330 && rimDist0(S[o + 2], S[o + 3]) < -330 && !keep(o)) { S[o + 6] = 0; S[o + 7] = 0; S[o + 8] = 0; S[o + 9] = 0; } // their valleys with them
   L.trimmed = cut; if (!cut) return;
   // the cells the water is looked up by, for the ground (wh) and for the ways (rh)
   const WH = new Map(), C = 48, rh = new Map();
@@ -268,8 +272,8 @@ function* planLandGen(K) {
     const P0 = resampleEven(V, 4), PL = P0.length, Pw = [], Pwl = [];
     // where each point of the course lies along the valley line, as a fraction of its points: by the distance along it (the meanders
     // stretch the line's 20 m steps unevenly, and on a steep stream a point counted off by number drew its water metres under the ground).
-    // The home country keeps the count (its plan stays as it was)
-    const at = (() => { if (home) return q => q / (PL - 1) * (L - 1);
+    // Today's home country keeps the count (its plan stays as it was)
+    const at = (() => { if (home && !HOME_HALF) return q => q / (PL - 1) * (L - 1);
       const cv = [0], cp = [0]; for (let q = 1; q < L; q++) cv.push(cv[q - 1] + Math.hypot(V[q][0] - V[q - 1][0], V[q][1] - V[q - 1][1])); for (let q = 1; q < PL; q++) cp.push(cp[q - 1] + Math.hypot(P0[q][0] - P0[q - 1][0], P0[q][1] - P0[q - 1][1]));
       const k = cv[L - 1] / (cp[PL - 1] || 1); let a = 0; return q => { const s = cp[q] * k; while (a < L - 2 && cv[a + 1] < s) a++; return Math.min(L - 1, a + clamp((s - cv[a]) / ((cv[a + 1] - cv[a]) || 1), 0, 1)); }; })(); // (asked for in order)
     const fq = new Float64Array(PL); for (let q = 0; q < PL; q++) fq[q] = at(q);

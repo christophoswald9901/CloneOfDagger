@@ -51,8 +51,10 @@ const RP = {
   field:   [1,    1.9,   1.5,   1.2,   0.72],  // the size of a field
   openF:   [0.45, 0.85,  0.7,   0,     0.1],   // how many furlongs lie open (no hedge between their strips)
   village: [1,    1,     0.8,   0,     0.3],   // how readily people gather into villages
+  vgap:    [1,    1.3,   1.5,   1.6,   1.4],   // how far apart the villages stand (of the heartland's): strung out along the chalk valleys, few in the fen
+  hgap:    [1,    1.15,  1.25,  1.2,   1],     // and the hamlets
   hamlet:  [1,    0.35,  0.5,   0.8,   1.5],   // and into hamlets
-  farms:   [1,    0.4,   0.6,   0.8,   1.5],   // how many farmsteads stand out in the fields
+  farms:   [1,    0.7,   0.6,   0.8,   1.5],   // how many farmsteads stand out in the fields (on the downs, the barns and folds of the sheepwalk)
   spread:  [1,    1.25,  1.1,   0.85,  0.85],  // how far a place's fields reach
   green:   [0.5,  0.85,  0.3,   0.85,  0.3],   // how many of the farm lanes are green lanes
   sunk:    [1,    1.1,   0,     0.6,   1.6],   // how deep the ways have worn into the slopes
