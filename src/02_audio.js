@@ -17,7 +17,7 @@ const SFX = {
       this.applyVolumes();
     } catch (e) { this.ctx = null; }
   },
-  applyVolumes() { if (!this.ctx) return; this.sfx.gain.value = settings.sfx; this.mus.gain.value = settings.music * 0.55; },
+  applyVolumes() { if (!this.ctx) return; this.sfx.gain.value = settings.sfx; this.mus.gain.value = settings.music * 0.39; },
   tone(freq, dur, type = 'square', vol = 0.15, slide = null, delay = 0, dest = null, attack = 0.005) {
     if (!this.ctx) return; const t = this.ctx.currentTime + delay;
     const o = this.ctx.createOscillator(); const g = this.ctx.createGain();

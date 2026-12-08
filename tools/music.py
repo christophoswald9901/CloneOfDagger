@@ -2,6 +2,8 @@
 
 python3 tools/music.py [mood] [index]      e.g. python3 tools/music.py wild 0, or wild:rain 0
 Writes tools/out/music/<mood>_<index>.wav/.mp3 (needs the local server on :8765, or MUSIC_URL, and ffmpeg for the mp3).
+Stats: playingDb is the mean level over the seconds an instrument plays, loudDb the 95th percentile of its 100 ms windows
+(how loud its attacks are, which the mean of a sparse pluck hides), peakDb the loudest sample.
 Renders on tools/music.html, a bare page with only src/02_music.js, so it does not need a build. STEMS=0 skips the per-instrument renders."""
 import asyncio, sys, os, base64, subprocess, json, functools
 print = functools.partial(print, flush=True)
@@ -10,7 +12,8 @@ OUT = os.path.join(os.path.dirname(__file__), 'out', 'music')
 JS_STATS = """(async()=>{const b=await __game.Music.render(%s,%d,%s);const L=b.getChannelData(0),R=b.getChannelData(1);
  let pk=0,ss=0;const win=[];let ws=0,wn=0;for(let i=0;i<L.length;i++){const v=(Math.abs(L[i])+Math.abs(R[i]))/2;pk=Math.max(pk,Math.abs(L[i]),Math.abs(R[i]));const q=(L[i]*L[i]+R[i]*R[i])/2;ss+=q;ws+=q;wn++;if(wn===b.sampleRate*10){win.push(+(10*Math.log10(ws/wn+1e-12)).toFixed(1));ws=0;wn=0;}}
  let act=0,an=0;for(let i=0;i+b.sampleRate<=L.length;i+=b.sampleRate){let e=0;for(let k=i;k<i+b.sampleRate;k+=4)e+=(L[k]*L[k]+R[k]*R[k])/2;e/=b.sampleRate/4;if(e>1e-5){act+=e;an++;}}
- window.__mbuf=b;return JSON.stringify({playingDb:+(10*Math.log10(act/Math.max(1,an)+1e-12)).toFixed(1),sec:+b.duration.toFixed(1),peakDb:+(20*Math.log10(pk)).toFixed(1),rmsDb:+(10*Math.log10(ss/L.length)).toFixed(1),per10s:win});})()"""
+ const sw=b.sampleRate/10|0,st=[];for(let i=0;i+sw<=L.length;i+=sw){let e=0;for(let k=i;k<i+sw;k+=2)e+=(L[k]*L[k]+R[k]*R[k])/2;e/=sw/2;if(e>1e-5)st.push(e);}st.sort((a,b)=>a-b);
+ window.__mbuf=b;return JSON.stringify({playingDb:+(10*Math.log10(act/Math.max(1,an)+1e-12)).toFixed(1),loudDb:+(10*Math.log10((st.length?st[Math.floor(st.length*0.95)]:0)+1e-12)).toFixed(1),sec:+b.duration.toFixed(1),peakDb:+(20*Math.log10(pk)).toFixed(1),rmsDb:+(10*Math.log10(ss/L.length)).toFixed(1),per10s:win});})()"""
 JS_WAV = """(()=>{const b=window.__mbuf,n=b.length,L=b.getChannelData(0),R=b.getChannelData(1);const buf=new ArrayBuffer(44+n*4),d=new DataView(buf);
  const w=(o,s)=>{for(let i=0;i<s.length;i++)d.setUint8(o+i,s.charCodeAt(i));};w(0,'RIFF');d.setUint32(4,36+n*4,true);w(8,'WAVE');w(12,'fmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,2,true);
  d.setUint32(24,b.sampleRate,true);d.setUint32(28,b.sampleRate*4,true);d.setUint16(32,4,true);d.setUint16(34,16,true);w(36,'data');d.setUint32(40,n*4,true);
