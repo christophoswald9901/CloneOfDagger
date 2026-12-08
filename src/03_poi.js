@@ -43,7 +43,7 @@ const POI = {
         else if (tD < 70) kind = near ? (u < 0.45 ? 'shrine' : u < 0.75 ? 'cart' : 'well') : u < 0.35 ? 'cross' : u < 0.6 ? 'shrine' : u < 0.8 ? 'cart' : 'well';
         else if (fm > 0.5) kind = u < 0.5 ? 'hut' : 'camp';
         else if (!near && u < 0.7 && fm < 0.3 && (() => { let m = 0; for (let a = 0; a < 6; a++) m += terrainRaw(x + 60 * Math.cos(a * 1.047), z + 60 * Math.sin(a * 1.047)) / 6; return h - m > 2; })()
-          && K.settle.list.some(S => S.kind === 'village' && Math.hypot(S.x - x, S.z - z) < 1500) && !this.list.some(q => q.kind === 'mill' && Math.hypot(q.x - x, q.z - z) < 1800)) kind = 'mill'; // a village's windmill on a rise near it, seen from far off
+          && K.settle.list.some(S => S.kind === 'village' && Math.hypot(S.x - x, S.z - z) < 1500) && !this.list.some(q => q.K === K && q.kind === 'mill' && Math.hypot(q.x - x, q.z - z) < 1800)) kind = 'mill'; // a village's windmill on a rise near it, seen from far off
         else if (!near && u < 0.75 && fm < 0.3 && (S => { if (!S.USE) return false; const a = Math.round((x - S.X0) / S.C), b = Math.round((z - S.Z0) / S.C); return a >= 0 && b >= 0 && a < S.NI && b < S.NJ && S.USE[b * S.NI + a] === 1; })(K.settle)) kind = 'fold'; // (on the grazing, where the places stand close: the flocks' folds)
         else if (wildHeath(x, z, h) > 0.4) kind = !near && u < 0.3 ? 'fold' : u < 0.5 ? 'dolmen' : u < 0.8 ? 'stone' : 'cairn';
         else kind = u < 0.35 ? 'ruin' : u < 0.55 ? 'oak' : u < 0.7 ? 'camp' : u < 0.85 ? 'well' : 'stone';
@@ -58,7 +58,7 @@ const POI = {
       for (let q = 6; q < t.length - 6; q += 4) {
         if (!home && q % 80 === 6 && World.due()) yield;
         const [px, pz] = t[q]; run += Math.hypot(px - t[q - 4][0], pz - t[q - 4][1]);
-        if (this.near(px, pz, 150).some(o => o.kind !== 'hamlet' && o.kind !== 'village')) { run = 0; continue; } if (run < 450) continue;
+        if (this.near(px, pz, 150).some(o => o.K === K && o.kind !== 'hamlet' && o.kind !== 'village')) { run = 0; continue; } // (the country's own: its plan must not hang on which neighbour was planned first) if (run < 450) continue;
         if (!home && (px < K.x0 || px >= K.x1 || pz < K.z0 || pz >= K.z1)) continue;
         const a = t[q - 4], b = t[q + 4], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l, u = _h2(Math.round(px), Math.round(pz), 6040 + WSEED), sd = u < 0.5 ? 1 : -1;
         let done = null;
