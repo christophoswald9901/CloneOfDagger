@@ -23,9 +23,11 @@ The user mostly plays the claude.ai artifact **Aldhaven**: https://claude.ai/art
 2. With the Artifact tool, read the artifact (`action: "read"`, the small page) and list its files (`scope: "files"`).
 3. Publish to that `url` with `file_path` set to `dist/artifact/index.html` and `files` set to `{"game.js": "dist/artifact/game.js"}`.
 
+Every merge to main that changes the game adds an entry to `docs/CHANGES.md` (the players' list of changes, shown under What's new on the title screen; its newest entry is the version) before the artifact is republished. The entry goes at the top, numbered one more than the last, with the day of the merge, in one or two plain lines about what a player notices. If several merges are published at once, each still gets its own entry.
+
 The service only overwrites a page the session has read in full, which is why the code lives in `game.js` and not inline: a 1 MB page cannot be read. The older single-page artifact (BQ6Am1KTWupGbby5M5J3vM, built from e2d9e07) is no longer updated.
 
-The title screen shows "Loaded in … s · engine check … ms". On an iPad the engine check is about 35 ms. 150 ms or more means Safari is running the page with its code compiler off (about 20 times slower). In tests over plain http, editing the address and going there triggered it, and a reload or quitting Safari cleared it.
+The title screen shows "Version … · Loaded in … s · engine check … ms". On an iPad the engine check is about 35 ms. 150 ms or more means Safari is running the page with its code compiler off (about 20 times slower). In tests over plain http, editing the address and going there triggered it, and a reload or quitting Safari cleared it.
 
 ## Visual work: critic loops
 

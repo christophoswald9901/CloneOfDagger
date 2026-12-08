@@ -363,6 +363,7 @@ function toTitle() {
   exitLock(); leaveCurrentArea(); G.area = G.city; G.state = 'title'; G.time = 18 * 60 + 5;
   $('title').hidden = false; $('msgs').innerHTML = ''; $('hint').textContent = ''; $('status').textContent = '';
   const cont = $('title').querySelector('[data-t="continue"]'); if (cont) cont.disabled = !readSave();
+  News.mark();
   pickMusic(true);
 }
 let _titleA = 0.6;
@@ -544,6 +545,7 @@ function bindInput() {
     if (t === 'continue') loadGame();
     if (t === 'controls') { $('title').hidden = true; UI.openControls(() => { UI.close(true); $('title').hidden = false; }); }
     if (t === 'settings') { $('title').hidden = true; UI.openSettings(() => { UI.close(true); $('title').hidden = false; }); }
+    if (t === 'news') { $('title').hidden = true; UI.openNews(() => { UI.close(true); $('title').hidden = false; }); }
   });
   $('mapview').addEventListener('wheel', e => { if (e.target.closest('#mapsurvey, #mapdebug')) return; e.preventDefault(); const dy = e.deltaY || e.deltaX; if (Survey.sheet && e.shiftKey) { Survey.turn(dy < 0 ? 0.1 : -0.1); return; } MapView.setZoom(MapView.zoom * Math.exp(-clamp(dy * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 800 : 1), -240, 240) * 0.0022)); }, { passive: false }); // (a notch of a wheel zooms by a fifth; a trackpad's many small steps as far in all)
   $('mapview').addEventListener('click', e => { const b = e.target.closest('[data-sv]'); if (b && !b.disabled) { SFX.play('click'); Survey.act(b.dataset.sv); } }); // the survey sheet's tools and the debug panel
@@ -585,7 +587,7 @@ function boot(hotData) {
   initTextures();
   { const t0 = performance.now(); G.area = buildCity(); populateCity(G.city); G.loadMs = Math.round(performance.now() - t0); } // (timed, for the tools)
   $('loading').hidden = true;
-  { const p = $('perfnote'); if (p) p.textContent = `Loaded in ${((performance.now() - tBoot) / 1000).toFixed(1)} s · engine check ${G.engineCheck.ms} ms`; }
+  { const p = $('perfnote'); if (p) p.innerHTML = [VERSION, `Loaded in ${((performance.now() - tBoot) / 1000).toFixed(1)} s`, `engine check ${G.engineCheck.ms} ms`].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join(' · '); } // the version (What's new), then how fast it loaded
   try { window.claude?.hot?.snapshot?.(() => (G.state === 'play' && G.player && !G.player.dead) ? serialize() : null); } catch (e) { /* not in a live host */ }
   if (hotData && hotData.v && hotData.player) { loadGame(hotData); }
   else toTitle();
