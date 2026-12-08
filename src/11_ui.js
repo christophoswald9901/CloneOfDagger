@@ -35,6 +35,23 @@ function portraitOf(e) {
   return _portraits.get(tex);
 }
 
+/* ---------------- what's new ---------------- */
+// docs/CHANGES.md, put in by build.py as [{ n, date, text }], newest first; the newest entry is the version.
+// (Run from src/ unbuilt, the list is empty and the title shows no version.)
+const CHANGES = /*__CHANGES__*/[];
+const VERSION = CHANGES.length ? `Version ${CHANGES[0].n} · ${CHANGES[0].date}` : '';
+const News = {
+  _seen: 0, // (kept here too, so the mark clears where storage is unavailable)
+  seen() { let n = 0; try { n = parseInt(localStorage.getItem(NEWS_KEY), 10) || 0; } catch (e) { /* storage unavailable */ } return Math.max(n, this._seen); },
+  unseen() { return CHANGES.length > 0 && CHANGES[0].n > this.seen(); }, // (a first visit has seen nothing)
+  markSeen() { if (!CHANGES.length) return; this._seen = CHANGES[0].n; try { localStorage.setItem(NEWS_KEY, String(this._seen)); } catch (e) { /* storage unavailable */ } },
+  // the title menu's button: hidden in a build without the list, a gold "new" on it until the newest entry has been seen
+  mark() {
+    const b = $('title').querySelector('[data-t="news"]'); if (!b) return; b.hidden = !CHANGES.length;
+    const m = b.querySelector('.newmark'); if (m) m.hidden = !this.unseen();
+  },
+};
+
 /* ---------------- panel system ---------------- */
 const UI = {
   cur: null,
@@ -199,6 +216,14 @@ const UI = {
     const table = (r) => `<div class="keys">${r.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('')}</div>`;
     this.open('controls', () => `<h2>Controls</h2><div class="scroll" style="max-height:64vh">${Input.touch ? `<h3>Touch</h3>${table(touch)}<h3>Keyboard and mouse</h3>` : ''}${table(rows)}${Input.touch ? '' : `<h3>Touch screens</h3>${table(touch)}`}</div><div class="btns"><button class="db" data-a="back">Back</button>${this.resumeBtn()}</div>`,
       { cls: 'mid', leave: this.subLeave(back), onAct: (a) => { if (a === 'resume') this.close(true); else if (a === 'back') back ? back() : this.close(); }, onClose: null });
+  },
+  // What's new, from the title: every entry of docs/CHANGES.md, newest first; opening it clears the mark
+  openNews(back) {
+    News.markSeen(); News.mark();
+    const fmt = t => esc(t).replace(/\*([^*]+)\*/g, '<i>$1</i>');
+    const list = CHANGES.map(c => `<div class="chg"><h3>${c.n}<span> · ${esc(c.date)}</span></h3><p>${fmt(c.text)}</p></div>`).join('');
+    this.open('news', () => `<h2>What’s new</h2><p class="ver">${esc(VERSION)}</p><div class="scroll news">${list}</div><div class="btns"><button class="db" data-a="back">Close</button></div>`,
+      { cls: 'mid', leave: this.subLeave(back), onAct: (a) => { if (a === 'back') back ? back() : this.close(); } });
   },
   openSettings(back) {
     const render = () => `<h2>Settings</h2><div class="settings scroll">

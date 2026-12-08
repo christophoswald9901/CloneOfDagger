@@ -107,11 +107,19 @@
   #title { position: fixed; inset: 0; display: grid; place-items: center; z-index: 10; background: radial-gradient(ellipse at center, rgba(0, 0, 0, .05) 25%, rgba(0, 0, 0, .7)); padding: 16px; box-sizing: border-box; overflow-y: auto; }
   .logo { text-align: center; }
   .logo h1 { font-family: 'IM Fell English SC', Georgia, serif; font-weight: 400; font-size: clamp(58px, 12vw, 156px); margin: 0; color: #e8c872; text-shadow: 0 4px 0 #5a3a10, 0 8px 30px rgba(0, 0, 0, .9); letter-spacing: .04em; line-height: .95; }
-  .logo .pre { font-size: 20px; color: #cbbd98; letter-spacing: .22em; text-transform: uppercase; text-shadow: 2px 2px 0 #000; }
-  .logo .post { font-family: 'IM Fell English', Georgia, serif; font-style: italic; font-size: clamp(22px, 3.2vw, 34px); color: #efe2b8; margin-top: 4px; text-shadow: 2px 2px 0 #000; }
   .menu { display: flex; flex-direction: column; gap: 8px; width: min(320px, 100%); margin: 28px auto 0; }
   .menu .db { font-size: 27px; padding: 6px 14px; }
+  .menu .db[data-t=news] { position: relative; }
+  .newmark { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: 16px; line-height: 1; padding: 3px 7px 4px; color: #1c1812; background: linear-gradient(#e0c070, #b8943e); border: 1px solid #5a3a10; border-radius: 3px; letter-spacing: .04em; } /* this device hasn't seen the newest entry of What's new */
+  .newmark[hidden] { display: none; }
+  #panel .ver { color: var(--dim); margin: 0 0 8px; }
+  .news { max-height: 64vh; padding-right: 6px; }
+  .news .chg { padding: 6px 0 8px; border-top: 1px solid #5a4c38; }
+  .news .chg:first-child { border-top: 0; padding-top: 0; }
+  #panel .news h3 { margin: 4px 0 2px; font-size: 22px; } #panel .news h3 span { color: var(--dim); font-size: 19px; }
+  #panel .news p { margin: 0; }
   .foot { margin: 18px auto 0; color: #cbbd98; font-size: 19px; text-align: center; max-width: 60ch; text-shadow: 2px 2px 0 #000; }
+  #perfnote { max-width: 72ch; } #perfnote span { white-space: nowrap; } /* (it breaks only between its parts) */
   #mapview { position: fixed; inset: 0; z-index: 25; background: #1b1712; }
   #mapc { width: 100%; height: 100%; display: block; touch-action: none; } /* (two fingers twist the ruler; the browser must not take them for a pinch) */
   #maplegend { position: absolute; left: 16px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); right: 140px; color: var(--dim); font-size: 20px; text-shadow: 2px 2px 0 #000; }
@@ -225,12 +233,13 @@
 <div id="touch" aria-hidden="true"></div>
 <div id="title" hidden>
   <div class="title-wrap">
-    <div class="logo"><div class="pre">Merrow Bay, 1652</div><h1>Aldhaven</h1><div class="post">~ A Port and its Country ~</div></div>
+    <div class="logo"><h1>Aldhaven</h1></div>
     <nav class="menu" aria-label="Main menu">
       <button class="db" data-t="new">New Game</button>
       <button class="db" data-t="continue">Continue</button>
       <button class="db" data-t="controls">Controls</button>
       <button class="db" data-t="settings">Settings</button>
+      <button class="db" data-t="news">What&rsquo;s new<span class="newmark" hidden>new</span></button>
     </nav>
     <p class="foot">Keyboard and mouse: WASD to move, mouse to look, click to swing, E to interact. On a tablet, touch controls appear on screen.<br>Every texture, sprite and sound is made in code as the game loads.</p>
     <p class="foot" id="perfnote"></p>

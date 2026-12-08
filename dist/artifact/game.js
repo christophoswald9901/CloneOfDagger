@@ -81,6 +81,7 @@ const G = {
 };
 const SETTINGS_KEY = 'onecity_aldhaven_settings', OLD_SETTINGS_KEY = 'onecity_daggerfall_settings'; // (settings and saves made under the old name are still read)
 const SAVE_KEY = 'onecity_aldhaven_save', OLD_SAVE_KEY = 'onecity_daggerfall_save';
+const NEWS_KEY = 'onecity_aldhaven_news'; // the newest entry of What's new this device has seen
 const settings = { pixelScale: 0, sens: 1, music: 0.5, musicPauses: true, sfx: 0.8, fov: 70, invertY: false, touch: 0, touchSize: 1, showRPG: false, travelSpeed: 20, dbgFly: false, dbgStamina: false, dbgNoFall: true, dbgNoClip: false };
 // the minimalist interface hides character stats and combat until Settings → Interface turns them back on
 const rpgUI = () => !!settings.showRPG;
@@ -12470,6 +12471,48 @@ function portraitOf(e) {
   return _portraits.get(tex);
 }
 
+/* ---------------- what's new ---------------- */
+// docs/CHANGES.md, put in by build.py as [{ n, date, text }], newest first; the newest entry is the version.
+// (Run from src/ unbuilt, the list is empty and the title shows no version.)
+const CHANGES = [
+{"n": 24, "date": "8 Dec 2026", "text": "The title screen shows the version, and *What's new* lists what has changed (marked \"new\" until you have looked). The title reads just \"Aldhaven\" for now."},
+{"n": 23, "date": "8 Dec 2026", "text": "Fast travel stops where you can see the landmark, not where you first find it. A landmark still goes on the map as far off as before."},
+{"n": 22, "date": "8 Dec 2026", "text": "Music fades in and out, and hands over gently from one place's music to the next. The harp and plucked strings are quieter, and so is the music as a whole."},
+{"n": 21, "date": "7 Dec 2026", "text": "The menu cursors are now a quill and a pointing hand, like the hands printed in the margins of old books."},
+{"n": 20, "date": "7 Dec 2026", "text": "The menu cursors are a dagger and an armoured gauntlet."},
+{"n": 19, "date": "7 Dec 2026", "text": "The menus and the map have the game's own cursor, an arrow and a pointing hand. Play keeps the crosshair."},
+{"n": 18, "date": "7 Dec 2026", "text": "Yarnbury lies in hill country under a mountain range: the valley sides climb in terraces, with tors, woods, villages and farms on the shoulders and a ford on the lane to Fernby."},
+{"n": 17, "date": "4 Dec 2026", "text": "Yarnbury: the hills round the fair are shaped by their valleys, coombes and gullies, and look less made."},
+{"n": 16, "date": "2 Dec 2026", "text": "Yarnbury rebuilt as a sheep fair in a hollow of the downs, closed by a short arc of cones, on a smaller map with a fuller market: pens, booths, a sale ring and some 120 people."},
+{"n": 15, "date": "1 Dec 2026", "text": "Yarnbury: the bank is a row of steep, notched cones, a hill closes the bend, and the land round it rises and falls more."},
+{"n": 14, "date": "29 Nov 2026", "text": "The pause screen names the land you are in (\"Click to return to Yarnbury\")."},
+{"n": 13, "date": "29 Nov 2026", "text": "Yarnbury, a fair beside a stream carried high on a jagged bank, is a start of its own in New Game, on a map apart from the rest of the world."},
+{"n": 12, "date": "27 Nov 2026", "text": "Surveying: plant coloured flags in the world (B) to sight later, and put symbols on the survey sheet."},
+{"n": 11, "date": "27 Nov 2026", "text": "Fort Merrow, a star fort of five bastions, stands on a point on the western shore of the bay, with its guns, its moat and a garrison who will talk."},
+{"n": 10, "date": "19 Nov 2026", "text": "The countries beyond the mountains have closer-set hills, each kind of country with its own grain."},
+{"n": 9, "date": "18 Nov 2026", "text": "The great earth bank west of the city is named the Giant's Ridge. Lanes near the mountain passes no longer run on tall walls of earth."},
+{"n": 8, "date": "18 Nov 2026", "text": "Surveying: K takes out a compass and spyglass. Sight landmarks and draw their bearings on the map to find where you stand. New Game asks where to begin, also at the edge of the known map."},
+{"n": 7, "date": "18 Nov 2026", "text": "A great bank of earth west of the city carries the road high across a wooded valley."},
+{"n": 6, "date": "18 Nov 2026", "text": "The countries beyond have characters of their own: chalk downs, flat fens, open moor and wooded weald."},
+{"n": 5, "date": "18 Nov 2026", "text": "The title screen shows how long the game took to load and how fast the browser runs it."},
+{"n": 4, "date": "18 Nov 2026", "text": "The world goes on: past the mountains lie more countries to the west, east and north, each with its own rivers, roads, villages and fields."},
+{"n": 3, "date": "18 Nov 2026", "text": "Roads come in kinds by the traffic they carry: gravelled high roads with milestones and stone bridges, rutted cart tracks, farm lanes, green lanes and sunken hollow ways. Passing a village no longer stops fast travel."},
+{"n": 2, "date": "14 Nov 2026", "text": "Villages, hamlets and farms stand where people would have settled, with hedged fields round them, pasture on the slopes and woods and heath beyond."},
+{"n": 1, "date": "13 Nov 2026", "text": "Aldhaven on Merrow Bay and Corrinvale to the north, with the farms, woods, rivers and mountains between them, landmarks such as Greywatch and Halewood House, travellers on the roads and fast travel on foot."}
+];
+const VERSION = CHANGES.length ? `Version ${CHANGES[0].n} · ${CHANGES[0].date}` : '';
+const News = {
+  _seen: 0, // (kept here too, so the mark clears where storage is unavailable)
+  seen() { let n = 0; try { n = parseInt(localStorage.getItem(NEWS_KEY), 10) || 0; } catch (e) { /* storage unavailable */ } return Math.max(n, this._seen); },
+  unseen() { return CHANGES.length > 0 && CHANGES[0].n > this.seen(); }, // (a first visit has seen nothing)
+  markSeen() { if (!CHANGES.length) return; this._seen = CHANGES[0].n; try { localStorage.setItem(NEWS_KEY, String(this._seen)); } catch (e) { /* storage unavailable */ } },
+  // the title menu's button: hidden in a build without the list, a gold "new" on it until the newest entry has been seen
+  mark() {
+    const b = $('title').querySelector('[data-t="news"]'); if (!b) return; b.hidden = !CHANGES.length;
+    const m = b.querySelector('.newmark'); if (m) m.hidden = !this.unseen();
+  },
+};
+
 /* ---------------- panel system ---------------- */
 const UI = {
   cur: null,
@@ -12634,6 +12677,14 @@ const UI = {
     const table = (r) => `<div class="keys">${r.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('')}</div>`;
     this.open('controls', () => `<h2>Controls</h2><div class="scroll" style="max-height:64vh">${Input.touch ? `<h3>Touch</h3>${table(touch)}<h3>Keyboard and mouse</h3>` : ''}${table(rows)}${Input.touch ? '' : `<h3>Touch screens</h3>${table(touch)}`}</div><div class="btns"><button class="db" data-a="back">Back</button>${this.resumeBtn()}</div>`,
       { cls: 'mid', leave: this.subLeave(back), onAct: (a) => { if (a === 'resume') this.close(true); else if (a === 'back') back ? back() : this.close(); }, onClose: null });
+  },
+  // What's new, from the title: every entry of docs/CHANGES.md, newest first; opening it clears the mark
+  openNews(back) {
+    News.markSeen(); News.mark();
+    const fmt = t => esc(t).replace(/\*([^*]+)\*/g, '<i>$1</i>');
+    const list = CHANGES.map(c => `<div class="chg"><h3>${c.n}<span> · ${esc(c.date)}</span></h3><p>${fmt(c.text)}</p></div>`).join('');
+    this.open('news', () => `<h2>What’s new</h2><p class="ver">${esc(VERSION)}</p><div class="scroll news">${list}</div><div class="btns"><button class="db" data-a="back">Close</button></div>`,
+      { cls: 'mid', leave: this.subLeave(back), onAct: (a) => { if (a === 'back') back ? back() : this.close(); } });
   },
   openSettings(back) {
     const render = () => `<h2>Settings</h2><div class="settings scroll">
@@ -13454,6 +13505,7 @@ function toTitle() {
   exitLock(); leaveCurrentArea(); G.area = G.city; G.state = 'title'; G.time = 18 * 60 + 5;
   $('title').hidden = false; $('msgs').innerHTML = ''; $('hint').textContent = ''; $('status').textContent = '';
   const cont = $('title').querySelector('[data-t="continue"]'); if (cont) cont.disabled = !readSave();
+  News.mark();
   pickMusic(true);
 }
 let _titleA = 0.6;
@@ -13635,6 +13687,7 @@ function bindInput() {
     if (t === 'continue') loadGame();
     if (t === 'controls') { $('title').hidden = true; UI.openControls(() => { UI.close(true); $('title').hidden = false; }); }
     if (t === 'settings') { $('title').hidden = true; UI.openSettings(() => { UI.close(true); $('title').hidden = false; }); }
+    if (t === 'news') { $('title').hidden = true; UI.openNews(() => { UI.close(true); $('title').hidden = false; }); }
   });
   $('mapview').addEventListener('wheel', e => { if (e.target.closest('#mapsurvey, #mapdebug')) return; e.preventDefault(); const dy = e.deltaY || e.deltaX; if (Survey.sheet && e.shiftKey) { Survey.turn(dy < 0 ? 0.1 : -0.1); return; } MapView.setZoom(MapView.zoom * Math.exp(-clamp(dy * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 800 : 1), -240, 240) * 0.0022)); }, { passive: false }); // (a notch of a wheel zooms by a fifth; a trackpad's many small steps as far in all)
   $('mapview').addEventListener('click', e => { const b = e.target.closest('[data-sv]'); if (b && !b.disabled) { SFX.play('click'); Survey.act(b.dataset.sv); } }); // the survey sheet's tools and the debug panel
@@ -13676,7 +13729,7 @@ function boot(hotData) {
   initTextures();
   { const t0 = performance.now(); G.area = buildCity(); populateCity(G.city); G.loadMs = Math.round(performance.now() - t0); } // (timed, for the tools)
   $('loading').hidden = true;
-  { const p = $('perfnote'); if (p) p.textContent = `Loaded in ${((performance.now() - tBoot) / 1000).toFixed(1)} s · engine check ${G.engineCheck.ms} ms`; }
+  { const p = $('perfnote'); if (p) p.innerHTML = [VERSION, `Loaded in ${((performance.now() - tBoot) / 1000).toFixed(1)} s`, `engine check ${G.engineCheck.ms} ms`].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join(' · '); } // the version (What's new), then how fast it loaded
   try { window.claude?.hot?.snapshot?.(() => (G.state === 'play' && G.player && !G.player.dead) ? serialize() : null); } catch (e) { /* not in a live host */ }
   if (hotData && hotData.v && hotData.player) { loadGame(hotData); }
   else toTitle();

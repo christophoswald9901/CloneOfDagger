@@ -12,14 +12,13 @@ It reads as just a medium-sized tower in a valley. It needs a reason to be there
 ### 2. The Ninefold Stones are too small to feel remarkable (2026-11-12)
 Make the stone circle bigger.
 
-### 5. The main menu shows the version and recent changes (2026-11-12)
-The title screen has no version and no list of what changed.
-
 ### 6. Pilgrim's Rise, the starting point, makes no sense (2026-11-12)
 A crag north-east of the city walls (`src/03_terrain.js`). Its name and lore may be the user's call; the names are stand-ins (`docs/SETTING.md`).
 
 ### 7. A better name than Aldhaven, and a better subtitle (2026-11-13)
-The title screen reads "Merrow Bay, 1652 / Aldhaven / ~ A Port and its Country ~" (`src/template.html`). Aldhaven is both the city and the game's title (page title, `dist/aldhaven.html`, the save keys `onecity_aldhaven_*`), so a rename touches all of these and the mapping of old saves in `src/12_main.js`. The user will want a say in the name.
+The title screen read "Merrow Bay, 1652 / Aldhaven / ~ A Port and its Country ~" (`src/template.html`). Aldhaven is both the city and the game's title (page title, `dist/aldhaven.html`, the save keys `onecity_aldhaven_*`), so a rename touches all of these and the mapping of old saves in `src/12_main.js`. The user will want a say in the name.
+
+On 2026-12-08 the user said: "On the title screen the subtitle "A port and its country" is awkward and the date and place atop are as well". So for now the title shows just "Aldhaven", with neither line (the user's decision, 2026-12-08). The item stays open: the name itself is still to be decided.
 
 ### 11. Halewood House feels in the middle of nowhere (2026-11-13)
 It sits on its own ground near Corrinvale, with a 1 km axis of avenue, gardens and rides and nothing lived-in around it. The fix is more along and around it, not a shorter axis.
@@ -98,6 +97,7 @@ The user said on 2026-11-27 that these ideas go in the right direction.
 
 - **3. The world should not end** (2026-11-12): the world goes on as a lattice of countries, with roads running out of each. Merged in PR #3, notes in `docs/ENDLESS.md`.
 - **4. Elder Scrolls names and lore replaced** (2026-11-12): stand-in names, listed in `docs/SETTING.md`.
+- **5. The main menu shows the version and recent changes** (2026-11-12; built 2026-12-08): `docs/CHANGES.md` is a list of changes for players, newest first, one numbered and dated entry per merge to main, in plain words about what a player notices (filled in back to the first artifact of 2026-11-13). `build.py` puts it into the game as data (`CHANGES` in `src/11_ui.js`) and refuses a list whose numbers don't count down by one or whose dates run backwards; nothing else goes in, so building twice gives the same files. The newest entry is the version, shown before the load-time line on the title ("Version 24 · 8 Dec 2026 · Loaded in … s · engine check … ms"). A *What's new* button on the main menu opens the list in a panel that scrolls. A small gold "new" sits on the button until this device has opened it since the newest entry (a first visit too), remembered in `localStorage` as `onecity_aldhaven_news`.
 - **8. Finding a village no longer stops fast travel** (2026-11-14): merged in PR #2.
 - **9. The music mix** (2026-11-13; built 2026-12-08): the harp and pizzicato are about 5 dB quieter (`INSTRUMENTS` in `src/02_music.js`: harp `level` 0.34 → 0.19, pizz 0.6 → 0.34), so they sit under the melody lines; their sound is unchanged. Measured with `tools/music.py`, before → after, by `loudDb` (new: the 95th percentile of an instrument's 100 ms windows, how loud its attacks are, which the mean of a sparse pluck hides): in `wild 0` the harp went from −27.5 to −32.5 dB and the pizzicato from −23.8 to −28.5, against −18 to −21 for the flute, violins, horn and reed; in `wild:rain 0` the pizzicato from −24.7 to −29.2 (its peak, the loudest of any instrument, from −5.3 to −10.1) and the harp from −30.4 to −34.8. The music as a whole is 3 dB quieter: the factor in `SFX.applyVolumes` (`src/02_audio.js`) went from 0.55 to 0.39, so it reaches saved settings too, and the slider's default stays at 0.5.
 - **10. More kinds of road** (2026-11-14): high roads, cart tracks, lanes, green lanes and hollow ways by the traffic they carry. Merged in PR #2.
