@@ -7,6 +7,9 @@ SET=beyond python3 tools/wild.py OUTDIR 0 1 2   -> the world beyond the home cou
                                                     the countries round home, and the home mountains from inside and from outside
 SET=regions python3 tools/wild.py OUTDIR 0 1 2  -> each kind of country beyond home (downs, fen, moor, weald): a way, a village and open
                                                     ground in it, from the ground and from the air; a region's edge crossing a border
+SET=walk python3 tools/wild.py OUTDIR 0 1 2     -> walking sequences: views every STEP metres (default 350) along a way and straight across country,
+                                                    eight a walk, in three countries beyond home (WALK=home: in the home country, from Aldhaven's
+                                                    North Gate road and across the country west of it), with a view from the air over each walk
 VIEWS=a,b                                         -> capture only some views"""
 import asyncio, sys, os, json
 sys.path.insert(0, os.path.dirname(__file__)); from cdp import CDP
@@ -153,6 +156,21 @@ REGIONS_V = r"""(()=>{const g=__game,W=g.World,h=g.terrainH,look=(x,z,tx,tz)=>Ma
  { let e=null; for(const lx of [-20000,-10000,10000,20000])for(let z=-27000;z<0;z+=250){const a=g.regionKind(lx-2500,z),b=g.regionKind(lx+2500,z),c=g.regionKind(lx-2500,z+3000),d=g.regionKind(lx+2500,z+3000); if(a===b&&c===d&&a!==c&&a&&c&&g.rimDist(lx-2500,z)>800){e=[lx,z+1500];break;}}
    if(e)V.edge_over_border=[e[0]-2600,e[1]+2600,look(e[0]-2600,e[1]+2600,e[0],e[1]),-0.42,900]; }
  return JSON.stringify(V);})()"""
+# walking sequences (SET=walk): eight views STEP m apart along a way (looking along it) and on a straight line across country, and one from the air
+WALK_V = r"""(()=>{const g=__game,W=g.World,h=g.terrainH,look=(x,z,tx,tz)=>Math.atan2(-(tx-x),-(tz-z)); const V={}, ST=STEP, N=8; W.DROP=1e12;
+ const home=WHERE==='home'; if(!home) W.planBox(-20000,-28000,19999,1999);
+ const road=(nm,t,q0)=>{let q=q0,d=0;const pts=[];while(pts.length<N&&q<t.length-14){pts.push(q);let a=0;while(a<ST&&q<t.length-14){a+=Math.hypot(t[q+1][0]-t[q][0],t[q+1][1]-t[q][1]);q++;}}
+   pts.forEach((q,k)=>{const p=t[q],n=t[Math.min(t.length-1,q+12)];V[nm+'_'+(k*ST)]=[p[0],p[1],look(p[0],p[1],n[0],n[1]),-0.03,null];});
+   const m=t[pts[pts.length>>1]],b=t[pts[0]];V[nm+'_air']=[b[0]-(m[0]-b[0])*0.6,b[1]-(m[1]-b[1])*0.6,look(b[0],b[1],m[0],m[1]),-0.32,260];};
+ const line=(nm,x,z,a)=>{const ux=-Math.sin(a),uz=-Math.cos(a);for(let k=0;k<N;k++)V[nm+'_'+(k*ST)]=[x+ux*k*ST,z+uz*k*ST,a,-0.03,null];
+   V[nm+'_air']=[x-ux*900,z-uz*900,a,-0.32,260];};
+ const longWay=(K,lane)=>{let best=null;for(const t of K.ways.tracks){if(!!t.lane!==lane||t.spur)continue;let q0=-1;for(let q=0;q<t.length;q+=10){const [x,z]=t[q];if(g.rimEval(K.i,K.j,x,z)-350>1500){q0=q;break;}}if(q0<0)continue;const L=(t.length-q0)*3;if(L>ST*N&&(!best||L>best[0]))best=[L,t,q0];}return best;};
+ if(home){ const T=g.Wild.tracks.filter(t=>!t.lane&&Math.hypot(t[0][0],t[0][1])<600); let best=null; for(const t of T){const q=t.findIndex(p=>Math.hypot(p[0],p[1])>900); if(q>0&&t[q][1]<0&&(!best||t.length>best[0].length))best=[t,q];}
+   if(best) road('way',best[0],best[1]); line('across',-1200,-2200,Math.PI/2+0.25); }
+ else { const C=[['w',-1,1,1.2],['e',2,0,-1.9],['n',0,-1,0.4]], s=(((+new URLSearchParams(location.search).get('seed')||0)%3)+3)%3; // (a way in one country and a line across another, which change with the seed)
+   { const [nm,i,j]=C[s], K=W.get(i,j), b=K&&(longWay(K,false)||longWay(K,true)); if(b) road(nm+'way',b[1],b[2]); }
+   { const [nm,i,j,a]=C[(s+1)%3], K=W.get(i,j); if(K){ const cx=(K.x0+K.x1)/2,cz=(K.z0+Math.min(K.z1,-500))/2,ux=-Math.sin(a),uz=-Math.cos(a); line(nm+'across',cx-ux*ST*N/2,cz-uz*ST*N/2,a); } } }
+ return JSON.stringify(V);})()"""
 ARC = {'downs_open': 3.14, 'fen_open': 3.14, 'moor_open': 3.14, 'weald_open': 3.14, 'upland': 3.14, 'coast': 1.3, 'forest': 0.4, 'track': 0.3, 'river': 0.3, 'rim': 0.6, 't_east': 0.6, 't_north': 0.6, 't_west': 0.6, 't_back': 0.8, 't_nw': 0.8}
 
 PLACE = r"""(()=>{const g=__game,G=g.G,P=G.player; G.time=12*60+G.time-(G.time%1440); G.weather='clear'; G.weatherDay=Math.floor(G.time/1440);
@@ -204,7 +222,7 @@ async def main():
         else: print('new game never started', c.errors()[:2]); c.stop(); return
         await asyncio.sleep(2)
         await c.ev("document.getElementById('msgs').style.display='none'; document.getElementById('hint').style.display='none'; document.getElementById('status').style.display='none'")
-        views = json.loads(await c.ev(REGIONS_V if SET == 'regions' else BEYOND if SET == 'beyond' else TRANS if SET == 'transition' else SITES_V if SET == 'sites' else TOWN_V if SET == 'town' else HALL_V if SET == 'hall' else FIND))
+        views = json.loads(await c.ev(WALK_V.replace('STEP', os.environ.get('STEP', '350')).replace('WHERE', repr(os.environ.get('WALK', 'beyond'))) if SET == 'walk' else REGIONS_V if SET == 'regions' else BEYOND if SET == 'beyond' else TRANS if SET == 'transition' else SITES_V if SET == 'sites' else TOWN_V if SET == 'town' else HALL_V if SET == 'hall' else FIND))
         files = []
         for name, (x, z, yaw, pitch, fly) in views.items():
             if ONLY and name not in ONLY: continue
@@ -216,6 +234,6 @@ async def main():
             info = await c.ev("(()=>{const r=__game.renderer().info.render,W=__game.Wild;return JSON.stringify({tri:r.triangles,calls:r.calls,chunks:W.chunks.size})})()")
             print(seed, name, where, info)
         allf = [(n, f'{OUT}/s{seed}_{n}.png') for n in views if os.path.exists(f'{OUT}/s{seed}_{n}.png')] # every view taken so far, in order
-        if allf: sheet(allf, f'{OUT}/sheet_{"t" if SET == "transition" else "x" if SET == "sites" else "town" if SET == "town" else "hall" if SET == "hall" else "b" if SET == "beyond" else "r" if SET == "regions" else ""}s{seed}.jpg')
+        if allf: sheet(allf, f'{OUT}/sheet_{"t" if SET == "transition" else "x" if SET == "sites" else "town" if SET == "town" else "hall" if SET == "hall" else "b" if SET == "beyond" else "r" if SET == "regions" else "walk" if SET == "walk" else ""}s{seed}.jpg')
         print(seed, 'errors:', [e[:300] for e in c.errors()[:3]]); c.stop()
 asyncio.run(main())

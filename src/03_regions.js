@@ -16,12 +16,14 @@
    ===================================================================== */
 const RG = { heart: 0, downs: 1, fen: 2, moor: 3, weald: 4 }, RG_N = 5, RG_KEYS = ['heart', 'downs', 'fen', 'moor', 'weald'];
 const REGION = {
-  cell: 5600,                              // the lattice the regions grow from: a region is one cell or a few run together (some 15 to 60 minutes' walk across)
+  cell: 2800,                              // the lattice the regions grow from: a region is one cell or a few run together (some 10 to 35 minutes' walk across; 5600 m until 2026-12-08)
   rot: 0.47,                               // turned against the countries' lattice (radians)
   jitter: 0.86,                            // how far a cell's middle strays from its lattice point (of a cell)
-  warp: 950,                               // the edges wander by this much (metres)
+  warp: 475,                               // the edges wander by this much (metres), over the sizes in wf (a field of wf[0] and a finer one of wf[1])
+  wf: [1550, 380],
   share: [0.15, 0.22, 0.17, 0.22, 0.24],   // how much of the world each kind takes
-  edge: [1500, 620, 380, 1700, 1400],      // how broad the change into each kind is (metres): the fen and the downs have an edge, the others shade off
+  edge: [750, 310, 190, 850, 700],         // how broad the change into each kind is (metres): the fen and the downs have an edge, the others shade off
+  blend: 650,                              // (the breadth of the first even blend that sets how broad the change is at a place)
   fade: 1500,                              // beyond the home country's box the regions come in over this distance
   home: 0,                                 // the home country's own kind
   meres: false,                            // open water in the fen's hollows: the hollows and their place in the plan are written, the water is not drawn yet, so they are off
@@ -74,13 +76,13 @@ const regionKindOf = (i, j) => { let u = _h2(i, j, 552 + WSEED * 57); const S = 
 const _rgD = new Float32Array(9), _rgK = new Uint8Array(9), _rgU = new Float32Array(9);
 function regionRaw(x, z, out) {
   const R = REGION, s = WSEED * 57;
-  const wx = x + R.warp * fbm(x / 3100 + 1.7, z / 3100, 2, 540 + s) + 0.26 * R.warp * fbm(x / 760, z / 760, 2, 542 + s), wz = z + R.warp * fbm(x / 3100, z / 3100 + 5.3, 2, 541 + s) + 0.26 * R.warp * fbm(x / 760 + 3.9, z / 760, 2, 543 + s);
+  const F = R.wf[0], f = R.wf[1], wx = x + R.warp * fbm(x / F + 1.7, z / F, 2, 540 + s) + 0.26 * R.warp * fbm(x / f, z / f, 2, 542 + s), wz = z + R.warp * fbm(x / F, z / F + 5.3, 2, 541 + s) + 0.26 * R.warp * fbm(x / f + 3.9, z / f, 2, 543 + s);
   const u = (wx * R.c + wz * R.s) / R.cell, v = (-wx * R.s + wz * R.c) / R.cell, iu = Math.floor(u), iv = Math.floor(v);
   let n = 0, f1 = 1e9;
   for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const ci = iu + a, cj = iv + b, su = ci + 0.5 + R.jitter * (_h2(ci, cj, 550 + s) - 0.5), sv = cj + 0.5 + R.jitter * (_h2(ci, cj, 551 + s) - 0.5), d = Math.hypot(u - su, v - sv) * R.cell;
     _rgD[n] = d; _rgK[n] = regionKindOf(ci, cj); if (d < f1) f1 = d; n++; }
   // how broad the change is here: the breadth of the kinds about, by a first even blend (so it varies smoothly from place to place)
-  let su = 0, sb = 0; for (let q = 0; q < 9; q++) { const t = 1 - (_rgD[q] - f1) / 1300, w = t > 0 ? t * t : 0; su += w; sb += w * R.edge[_rgK[q]]; }
+  let su = 0, sb = 0; for (let q = 0; q < 9; q++) { const t = 1 - (_rgD[q] - f1) / R.blend, w = t > 0 ? t * t : 0; su += w; sb += w * R.edge[_rgK[q]]; }
   const B = sb / su; out.fill(0); let sum = 0;
   for (let q = 0; q < 9; q++) { const t = 1 - (_rgD[q] - f1) / B; if (t <= 0) continue; const w = t * t; out[_rgK[q]] += w; sum += w; }
   for (let k = 0; k < RG_N; k++) out[k] /= sum;
@@ -138,7 +140,7 @@ function regionShape(x, z, w, lift = 1) {
   { const k = w[RG.downs]; if (k > 0.004) { // downs: broad whale-backed hills of chalk, dry valleys winding into them, a scarp along part of their edge
     let d = 46 * smoothstep(-0.5, 0.5, fbm(x / 620 + s, z / 620, 2, 560)) + 8 * fbm(x / 300, z / 300, 2, 561);
     d -= 15 * (1 - smoothstep(0.012, 0.1, Math.abs(fbm(x / 820 + 3.1, z / 820 + s, 2, 562)))) * smoothstep(6, 30, d); // the coombes
-    const sc = smoothstep(0.3, 0.62, 0.5 + 0.9 * fbm(x / 4300 + 9.1, z / 4300, 2, 563 + s));                              // where the edge is a scarp, and where it shades off
+    const sc = smoothstep(0.3, 0.62, 0.5 + 0.9 * fbm(x / 2150 + 9.1, z / 2150, 2, 563 + s));                              // where the edge is a scarp, and where it shades off
     h += lerp(k, smoothstep(0.36, 0.6, k), sc) * (M[1] + lift * (d + 14 - M[1])); } }
   { const k = w[RG.fen]; if (k > 0.004) { // fen: level, with low islands of firm ground and shallow meres
     let f = 6.5 * smoothstep(0.26, 0.5, fbm(x / 820 + s, z / 820, 2, 570)) + 0.3 * fbm(x / 85, z / 85, 2, 572);

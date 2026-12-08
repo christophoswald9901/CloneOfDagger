@@ -11,21 +11,23 @@ const POI_KINDS = {
   cairn: { name: 'a burial cairn', r: 6 }, dolmen: { name: 'an ancient dolmen', r: 6 }, stone: { name: 'a lone standing stone', r: 4 }, oak: { name: 'a great old oak', r: 9 },
 };
 const POI = {
-  list: [], hash: new Map(), HC: 700, discR: 55,
+  list: [], hash: new Map(), HC: 700, HCB: 350, discR: 55, // (HCB: the cell beyond the home country, where they stand half as far apart since 2026-12-08)
   // one chance in each cell of a coarse grid; what stands there follows the ground
   // the villages and hamlets come from the settlement plan (Settle): their houses, greens and fields are laid out there
   hamletNear(x, z, r) { return Settle.near(x, z, r); },
   housesIn(x0, z0, x1, z1) { return Settle.housesIn(x0, z0, x1, z1); },
   // the places of one country (each stands in the country its point lies in)
-  plan(K) {
-    const C = this.HC, home = K.home; if (home) { this.list = []; this.hash = new Map(); }
+  plan(K) { const g = this.planGen(K); while (!g.next().done); },
+  *planGen(K) {
+    const home = K.home, near = home, C = near ? this.HC : this.HCB, pre = home ? 'p' : 'q'; if (home) { this.list = []; this.hash = new Map(); } // (named apart from those found before 2026-12-08)
     for (const H of K.settle.list) { const p = { id: H.id, kind: H.kind, name: `the ${H.kind} of ${H.name}`, x: H.x, z: H.z, ang: 0, r: POI_KINDS[H.kind].r, hamlet: H, K }; this.list.push(p); this.addHash(p); }
     for (let i = Math.floor(K.x0 / C); i <= Math.floor(K.x1 / C); i++) for (let j = Math.floor(K.z0 / C); j <= Math.floor(K.z1 / C); j++) {
+      if (!home && World.due()) yield;
       if (_h2(i, j, 6001 + WSEED) > 0.42) continue;
       for (let t = 0; t < 4; t++) {
         const x = (i + 0.15 + 0.7 * _h2(i, j, 6002 + t + WSEED)) * C, z = (j + 0.15 + 0.7 * _h2(i, j, 6010 + t + WSEED)) * C;
         if (!home && (x < K.x0 || x >= K.x1 || z < K.z0 || z >= K.z1)) continue;
-        if (Math.hypot(x, z) < 1100 || (home ? rimDist(x, z) : rimEval(K.i, K.j, x, z) - 350) < 1600 || coastZ(x) - z < 80 || siteWeight(x, z) > 0 || this.hamletNear(x, z, 260)) continue;
+        if (Math.hypot(x, z) < 1100 || (home ? rimDist(x, z) : rimEval(K.i, K.j, x, z) - 350) < 1600 || coastZ(x) - z < 80 || siteWeight(x, z) > 0 || this.hamletNear(x, z, near ? 260 : 130)) continue; // (clear of the villages, hamlets and farms: where they stand closer, by half as much)
         const h = terrainRaw(x, z); if (h < SEA + 3) continue;
         const sl = Math.hypot(terrainRaw(x + 6, z) - terrainRaw(x - 6, z), terrainRaw(x, z + 6) - terrainRaw(x, z - 6)) / 12; if (sl > 0.22) continue;
         if (riverNear(x, z, 40)) continue;
@@ -37,7 +39,7 @@ const POI = {
         else if (fm > 0.5) kind = u < 0.5 ? 'hut' : 'camp';
         else if (wildHeath(x, z, h) > 0.4) kind = u < 0.5 ? 'dolmen' : u < 0.8 ? 'stone' : 'cairn';
         else kind = u < 0.35 ? 'ruin' : u < 0.55 ? 'oak' : u < 0.7 ? 'camp' : u < 0.85 ? 'well' : 'stone';
-        const p = { id: `p${i}_${j}`, kind, name: POI_KINDS[kind].name, x, z, ang: _h2(i, j, 6030) * Math.PI * 2, r: POI_KINDS[kind].r, K };
+        const p = { id: `${pre}${i}_${j}`, kind, name: POI_KINDS[kind].name, x, z, ang: _h2(i, j, 6030) * Math.PI * 2, r: POI_KINDS[kind].r, K };
         if (kind === 'cart' || kind === 'shrine') { const tp = Wild.trackPtsNear(x - 90, z - 90, x + 90, z + 90, 2); let bd = 1e9, b = null; for (const q of tp) { const d = Math.hypot(q[0] - x, q[1] - z); if (d < bd) { bd = d; b = q; } } if (b) p.ang = Math.atan2(b[0] - x, b[1] - z); } // facing the way
         this.list.push(p); this.addHash(p); break;
       }

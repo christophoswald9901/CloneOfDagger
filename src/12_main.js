@@ -296,7 +296,7 @@ function ambush() {
 function serialize() {
   const P = G.player;
   return {
-    v: 3, time: G.time, flags: G.flags, quests: G.quests, wanted: G.wanted, bState: G.bState, weather: G.weather, weatherDay: G.weatherDay,
+    v: 3, land: LAND_REV, time: G.time, flags: G.flags, quests: G.quests, wanted: G.wanted, bState: G.bState, weather: G.weather, weatherDay: G.weatherDay,
     player: { ...P, pos: [P.pos.x, P.pos.y, P.pos.z], equipIds: Object.fromEntries(Object.entries(P.equip).map(([k, v]) => [k, v ? v.id : null])), equip: undefined, swingT: -1, castT: -1 },
     area: G.area.kind === 'interior' ? { kind: 'interior', id: G.area.building.id } : G.area.kind === 'land' ? { kind: 'land', id: G.area.landId } : { kind: G.area.kind },
   };
@@ -305,6 +305,27 @@ function serialize() {
 const RENAMED = [[/Daggerfall/g, 'Aldhaven'], [/the Iliac Bay|Iliac Bay/g, 'Merrow Bay'], [/Arkay/g, 'Saint Hallam'], [/Mages Guild/g, 'Philosophers’ Society'], [/Fighters Guild/g, 'Fencing School'], [/Lysandus/g, 'Aldwin'], [/Gothryd/g, 'Ottmar'], [/Vharzal/g, 'Corvin Ash'],
   [/Soul Gem/g, 'Black Stone'], [/Emperor/g, 'Stadtholder'], [/a Welkynd Stone/g, 'the Great Burning-Glass'], [/\bDaedric\b/g, 'Meteoric'], [/\bEbony\b/g, 'Blackened'], [/\bDwarven\b/g, 'Damascus'], [/\bElven\b/g, 'Blued'], [/"daedric"/g, '"meteoric"'], [/"ebony"/g, '"blackened"'], [/"dwarven"/g, '"damascus"'], [/"elven"/g, '"blued"'],
   [/"magicka"/g, '"spirit"'], [/Magicka/g, 'Spirit'], [/"Breton"/g, '"Townborn"'], [/"Redguard"/g, '"Marcher"'], [/"Nord"/g, '"Highlander"'], [/"Dark Elf"/g, '"Portborn"'], [/"High Elf"/g, '"Courtborn"'], [/"Wood Elf"/g, '"Forester"'], [/"Khajiit"/g, '"Wanderer"'], [/"Argonian"/g, '"Fenlander"'], [/"Spellsword"/g, '"Adept"'], [/"Mage"/g, '"Scholar"']];
+// A game saved in land that has changed since may leave its traveller in a river, a pit or a wall: a game saved beyond the home mountains
+// before the land there was redrawn at half its spacing (2026-12-08; LAND_REV 2, written with every save since). Such a traveller is set
+// down on the nearest safe ground. A game saved in the home country is left exactly as it was.
+const LAND_REV = 2;
+function landMoved(data) { if (data.area && data.area.kind !== 'city') return false; const x = data.player.pos[0], z = data.player.pos[2];
+  return (data.land || 1) < LAND_REV && homeOut(x, z) > 0; }
+// dry, gentle ground clear of water and of anything built: where a traveller can stand and walk off
+function groundSafe(x, z) {
+  const h = terrainH(x, z); if (h < SEA + 0.6 || terrainSlope(x, z) > 0.45 || hallWet(x, z)) return false;
+  const rv = riverNear(x, z, 40); if (rv && rv.d < rv.w / 2 + 2.5) return false;
+  for (const T of TOWNS) if (T.inside(x, z, 40) && h < T.wl() + 0.4) return false;
+  if (Math.abs(x - SITES[2].x) < 400 && Math.abs(z - SITES[2].z) < 400 && h < MERE.wl + 0.4) return false; // (Mirrormere's water)
+  return !queryCols(G.city, x - 1.2, z - 1.2, x + 1.2, z + 1.2).some(c => c.y1 > h + 0.4 && c.y0 < h + 1.8 && x > c.x0 - 0.8 && x < c.x1 + 0.8 && z > c.z0 - 0.8 && z < c.z1 + 0.8 && (!c.o || (([lx, lz]) => Math.abs(lx) < c.o.hx + 0.8 && Math.abs(lz) < c.o.hz + 0.8)(oLocal(c.o, x, z))));
+}
+function safeGround(x, z) {
+  if (groundSafe(x, z)) return null;
+  for (let r = 6; r <= 600; r += 6) { const n = Math.ceil(2 * Math.PI * r / 8), a0 = _h2(Math.round(x), Math.round(z), 77) * 6.283;
+    for (let k = 0; k < n; k++) { const a = a0 + k / n * 6.283, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (groundSafe(px, pz)) return [px, pz]; } }
+  const tp = Wild.trackPtsNear(x - 3000, z - 3000, x + 3000, z + 3000, 6); let b = null, bd = 1e18; for (const q of tp) { const d = (q[0] - x) ** 2 + (q[1] - z) ** 2; if (d < bd) { bd = d; b = q; } } // (failing that, the nearest way)
+  return b ? [b[0], b[1]] : null;
+}
 function readSave() { try { let s = localStorage.getItem(SAVE_KEY) || localStorage.getItem(OLD_SAVE_KEY); if (!s) return null; for (const [a, b] of RENAMED) s = s.replace(a, b); return JSON.parse(s); } catch (e) { return null; } }
 function saveGame() {
   if (!G.player || G.player.dead) { msg('You cannot save now.'); return false; }
@@ -329,7 +350,10 @@ function loadGame(data) {
     for (const q of G.quests) if (q.type === 'deliver' && q.status === 'active') q.status = 'failed';
     setTimeout(() => msg('Aldhaven has grown since this journey was recorded. You find yourself at the Grand Market.'), 400);
   }
-  setArea(area, P.pos.x, P.pos.z, P.yaw); if ((data.v || 1) >= 3) P.pos.y = Math.max(P.pos.y, sp.pos[1]);
+  setArea(area, P.pos.x, P.pos.z, P.yaw); let moved = false;
+  if (area === G.city && landMoved(data)) { const to = safeGround(P.pos.x, P.pos.z); if (to) { setArea(area, to[0], to[1], P.yaw); moved = true; setTimeout(() => msg('The land has changed since this journey was recorded. You find your feet on firm ground near by.'), 400); } }
+  if ((data.v || 1) >= 3 && !moved) P.pos.y = Math.max(P.pos.y, sp.pos[1]);
+  if ((data.land || 1) < LAND_REV && G.flags.far) G.flags.far = {}; // (the places found beyond the home mountains before it was redrawn are gone)
   G.lastDistrict = G.area.kind === 'city' ? districtAt(P.pos.x, P.pos.z).id : null;
   msg('Game loaded.', 'good'); requestLock(false);
 }
@@ -592,7 +616,7 @@ function boot(hotData) {
   if (hotData && hotData.v && hotData.player) { loadGame(hotData); }
   else toTitle();
   requestAnimationFrame(frame);
-  window.__game = { FORT, FT, fortH, fortNat, fortField, fortDC, fortShore, fsd, wildFooting, terrainSlope, Survey, RG, RG_N, RG_KEYS, REGION, RP, RELIEF, RLAY, reliefAt, reliefLayers, regionShape, regionW, regionRaw, regionKind, regionIs, mereAt, torNear, fenBase, World, RIDGE, RQ, ridgeNear, ridgeAt, ridgeLand, RIM, homeOut, inBreach, homePassD, terrainLegacy: (x, z) => homePlan(() => terrainRaw(x, z)), homePlan, EDGES, rimDist, rimDist0, edgeFeat, rimEval, drainDir, tileI, tileJ, Settle, obbCorners, landAt, wildHeath, HALL, hallW, hallL, hallWet, siteWild, TOWNS, Music, Wild, LAND, SITES, Sites, siteWeight, coastZ, Travel, POI, Roads, terrainRaw, terrainBase, riverNear, routeWild, wildCult, G, UI, Quests, SFX, Input, MapView, loadGame, saveGame, beginNewGame, setArea, tryEnter, enterBuilding, spawnEnemy, interact, startAttack, startCast, carriageRoutes, travelBy, Touch, districtAt, setFlying, settings, terrainH, groundAt, collide, keepAshore, insideCity, toggleSheathe, THREE, camera: () => camera, renderer: () => renderer, siteNearD, siteStopD, SEA, MERE };
+  window.__game = { riverD, landCarve, SETTLE_K, LAND_REV, landMoved, groundSafe, safeGround, serialize, loadGame, FORT, FT, fortH, fortNat, fortField, fortDC, fortShore, fsd, wildFooting, terrainSlope, Survey, RG, RG_N, RG_KEYS, REGION, RP, RELIEF, RLAY, reliefAt, reliefLayers, regionShape, regionW, regionRaw, regionKind, regionIs, mereAt, torNear, fenBase, World, RIDGE, RQ, ridgeNear, ridgeAt, ridgeLand, RIM, homeOut, inBreach, homePassD, terrainLegacy: (x, z) => homePlan(() => terrainRaw(x, z)), homePlan, EDGES, rimDist, rimDist0, edgeFeat, rimEval, drainDir, tileI, tileJ, Settle, obbCorners, landAt, wildHeath, HALL, hallW, hallL, hallWet, siteWild, TOWNS, Music, Wild, LAND, SITES, Sites, siteWeight, coastZ, Travel, POI, Roads, terrainRaw, terrainBase, riverNear, routeWild, wildCult, G, UI, Quests, SFX, Input, MapView, loadGame, saveGame, beginNewGame, setArea, tryEnter, enterBuilding, spawnEnemy, interact, startAttack, startCast, carriageRoutes, travelBy, Touch, districtAt, setFlying, settings, terrainH, groundAt, collide, keepAshore, insideCity, toggleSheathe, THREE, camera: () => camera, renderer: () => renderer, siteNearD, siteStopD, SEA, MERE };
 }
 const _start = (data) => boot(data);
 const _hot = (() => { try { return window.claude && window.claude.hot; } catch (e) { return null; } })();
