@@ -6,8 +6,9 @@
      tracks and the roads to the landmarks form one network)
    - straight towards a place picked on the map, across country
    - straight ahead, or along the road you stand on, until something stops you.
-   Any key, a tap on the banner, a landmark or a find on the way, danger,
-   water or a wall ends the journey.
+   Any key, a tap on the banner, a find on the way, danger, water or a wall
+   ends the journey; so does a landmark found on the way, once you come
+   within plain sight of it (it is found, and goes on the map, from further off).
    ===================================================================== */
 const Travel = {
   cur: null, graph: null, lookT: 0,
@@ -65,13 +66,13 @@ const Travel = {
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw); let best = -1, bs = -0.2;
     for (const j of g.A[k0]) { const dx = g.X[j] - g.X[k0], dz = g.Z[j] - g.Z[k0], l = Math.hypot(dx, dz) || 1, s = (dx * fx + dz * fz) / l; if (s > bs) { bs = s; best = j; } }
     if (best < 0) return null;
-    const pts = [[x, z], [g.X[k0], g.Z[k0]]]; let prev = k0, cur = best, len = 0;
+    const pts = [[x, z], [g.X[k0], g.Z[k0]]]; let prev = k0, cur = best, len = 0, ends = false;
     for (let n = 0; n < 6000; n++) {
       pts.push([g.X[cur], g.Z[cur]]); len += Math.hypot(g.X[cur] - g.X[prev], g.Z[cur] - g.Z[prev]);
-      const next = g.A[cur].filter(j => j !== prev); if (next.length !== 1 || len > 30000) break; // a fork, a junction, or the end
+      const next = g.A[cur].filter(j => j !== prev); if (next.length !== 1 || len > 30000) { ends = !next.length; break; } // a fork, a junction, or the end
       prev = cur; cur = next[0];
     }
-    return pts.length > 2 ? { pts, len, road: true } : null;
+    return pts.length > 2 ? { pts, len, road: true, ends } : null;
   },
 
   /* ---------- the journey ---------- */
@@ -80,7 +81,9 @@ const Travel = {
     if (G.flying) setFlying(false);
     if (rpgUI() && nearbyHostiles(30)) { msg('You cannot travel with enemies nearby.', 'bad'); return false; }
     const pts = o.pts.map(p => p.slice()), cum = [0]; for (let q = 1; q < pts.length; q++) cum.push(cum[q - 1] + Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]));
-    this.cur = { ...o, pts, cum, s: 0, seg: 0, t0: G.time, moved: 0, chk: { s: 0, t: 0 }, stuck: 0, detour: 0, detourT: 0, head: P.yaw }; this.paused = null;
+    // the landmarks found on this journey that it has yet to stop for: carried over when a stopped journey is taken up again, but not one you have walked up to meanwhile
+    const pend = (o.pend || []).filter(id => { const S = SITES.find(s => s.id === id); return S && siteStopD(S, P.pos.x, P.pos.z) >= S.stopR; });
+    this.cur = { ...o, pts, cum, pend, s: 0, seg: 0, t0: G.time, moved: 0, chk: { s: 0, t: 0 }, stuck: 0, detour: 0, detourT: 0, head: P.yaw }; this.paused = null;
     $('travelinfo').hidden = false; this.lookT = 0; this.lookOff = 0; this.banner();
     msg(o.resumed ? (o.mode === 'ahead' ? 'You go on.' : `You go on towards ${o.name}.`) : o.mode === 'ahead' ? 'You set off.' : `You set off ${o.road ? 'by road' : 'across country'} towards ${o.name}.`);
     return true;
@@ -120,7 +123,7 @@ const Travel = {
     for (let q = c.seg; q < Math.min(c.pts.length - 1, c.seg + 6); q++) { const [ax, az] = c.pts[q], [bx, bz] = c.pts[q + 1], r = segDist(P.pos.x, P.pos.z, ax, az, bx, bz); if (r.d < bd) { bd = r.d; bq = q; bs = c.cum[q] + r.t * (c.cum[q + 1] - c.cum[q]); } }
     c.seg = bq; c.s = Math.max(c.s, bs);
     const L = c.cum[c.cum.length - 1];
-    if (c.mode !== 'ahead' && L - c.s < 2.5) { this.stop(c.arrive || `You arrive at ${c.name}.`, 'good', false); return; }
+    if ((c.mode !== 'ahead' || c.road) && L - c.s < 2.5) { this.stop(c.mode === 'ahead' && c.held ? `You come upon ${c.held.name}.` : c.arrive || `You arrive at ${c.name}.`, 'good', false); return; } // (a road followed to a fork or its end has arrived too)
     // aim a few paces ahead along the way, so the bends are walked round, not cut zig-zag
     const look = Math.min(L, c.s + 7); let q = c.seg; while (q < c.cum.length - 2 && c.cum[q + 1] < look) q++;
     const f = (look - c.cum[q]) / ((c.cum[q + 1] - c.cum[q]) || 1), tx = lerp(c.pts[q][0], c.pts[q + 1][0], f), tz = lerp(c.pts[q][1], c.pts[q + 1][1], f);
@@ -144,11 +147,20 @@ const Travel = {
     c.chk.t += h; if (c.chk.t > 2.5) { const prog = c.s - c.chk.s; c.chk = { s: c.s, t: 0 };
       if (prog < spd * 2.5 * 0.3) { c.stuck++; if (c.stuck > 6) { this.stop('Your way is blocked.'); return; } c.detour = (c.stuck % 2 ? 1 : -1) * 1.25; c.detourT = 2 + 2.5 * c.stuck; } // walk along it, one way then further the other, looking for a gap or a gate
       else c.stuck = Math.max(0, c.stuck - 1); }
-    // something worth stopping for
-    const site = Sites.update(P.pos.x, P.pos.z); if (site && this.cur) { this.stop(`You come upon ${site.name}.`, 'good'); return; }
+    // something worth stopping for. A landmark is found from afar and goes on the map, but the journey goes on until it comes within plain
+    // sight of it (S.stopR), and stops there once: not at all if the way never comes so close, nor short of it if the journey ends there anyway
+    for (const S of Sites.update(P.pos.x, P.pos.z)) c.pend.push(S.id);
+    for (let i = 0; i < c.pend.length; i++) { const S = SITES.find(s => s.id === c.pend[i]); if (siteStopD(S, P.pos.x, P.pos.z) >= S.stopR) continue;
+      c.pend.splice(i--, 1); if (this.endsAt(c, S)) { c.held = S; continue; }
+      this.stop(`You come upon ${S.name}.`, 'good'); return; }
     const poi = POI.update(P.pos.x, P.pos.z); if (poi && this.cur && poi.kind !== 'village' && poi.kind !== 'hamlet') { this.stop(`You come upon ${poi.name}.`, 'good'); return; } // (a village or a hamlet on the way goes on the map without stopping you)
     if (rpgUI() && nearbyHostiles(35)) { this.stop('Something stirs nearby. You stop.', 'bad'); return; }
     
+  },
+  // a journey that ends at a landmark anyway (at its road's end, or in sight of it, or a little further on) is not stopped short of it
+  endsAt(c, S) {
+    if (c.mode === 'ahead' && !c.road) return false; const e = c.pts[c.pts.length - 1];
+    return c.cum[c.cum.length - 1] - c.s < 100 || siteStopD(S, e[0], e[1]) < S.stopR + 40 || Math.hypot(e[0] - S.road[0][0], e[1] - S.road[0][1]) < 30;
   },
   banner() {
     const c = this.cur; if (!c) return; const L = c.cum[c.cum.length - 1], left = Math.max(0, L - c.s);
@@ -163,21 +175,21 @@ const Travel = {
   watchPaused() { const p = this.paused; if (!p) return; const P = G.player; if (!P || G.area !== G.city || Math.hypot(P.pos.x - p.x, P.pos.z - p.z) > 150) this.clearPaused(); else $('travelinfo').hidden = !!G.uiOpen || !!G.mapOpen; },
   resume() {
     const p = this.paused; if (!p) return false; const P = G.player, c = p.c; this.clearPaused();
-    if (c.mode !== 'ahead') { const g = c.pts[c.pts.length - 1], ok = this.toward(g[0], g[1], c.name, c.mode === 'road', true); return ok; }
+    if (c.mode !== 'ahead') { const g = c.pts[c.pts.length - 1], ok = this.toward(g[0], g[1], c.name, c.mode === 'road', true, c.pend); return ok; }
     let bq = 0, bd = 1e9; for (let q = 0; q < c.pts.length - 1; q++) { const r = segDist(P.pos.x, P.pos.z, c.pts[q][0], c.pts[q][1], c.pts[q + 1][0], c.pts[q + 1][1]); if (r.d < bd) { bd = r.d; bq = q; } }
-    return this.start({ mode: c.mode, road: c.road, name: c.name, arrive: c.arrive, resumed: true, pts: [[P.pos.x, P.pos.z], ...c.pts.slice(bq + 1)] });
+    return this.start({ mode: c.mode, road: c.road, name: c.name, arrive: c.arrive, resumed: true, pend: c.pend, held: c.held, pts: [[P.pos.x, P.pos.z], ...c.pts.slice(bq + 1)] });
   },
 
   /* ---------- the ways to set off ---------- */
-  toward(x, z, name, byRoad, resumed = false) {
+  toward(x, z, name, byRoad, resumed = false, pend = null) {
     const P = G.player;
-    if (!byRoad) return this.start({ mode: 'straight', pts: [[P.pos.x, P.pos.z], [x, z]], name, road: false, resumed });
+    if (!byRoad) return this.start({ mode: 'straight', pts: [[P.pos.x, P.pos.z], [x, z]], name, road: false, resumed, pend });
     const r = this.route(P.pos.x, P.pos.z, x, z); if (!r) { msg('There is no road there that you know of.'); return false; }
-    return this.start({ mode: 'road', pts: r.pts, name, road: r.road, resumed });
+    return this.start({ mode: 'road', pts: r.pts, name, road: r.road, resumed, pend });
   },
   ahead(followRoad) {
     const P = G.player;
-    if (followRoad) { const r = this.roadAhead(P.pos.x, P.pos.z, P.yaw); if (!r) { msg('There is no road here to follow.'); return false; } return this.start({ mode: 'ahead', pts: r.pts, road: true, name: 'the road', arrive: 'The road forks here.' }); }
+    if (followRoad) { const r = this.roadAhead(P.pos.x, P.pos.z, P.yaw); if (!r) { msg('There is no road here to follow.'); return false; } return this.start({ mode: 'ahead', pts: r.pts, road: true, name: 'the road', arrive: r.ends ? 'The road ends here.' : 'The road forks here.' }); }
     const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
     return this.start({ mode: 'ahead', pts: [[P.pos.x, P.pos.z], [P.pos.x + fx * 30000, P.pos.z + fz * 30000]], road: false, name: 'on' });
   },

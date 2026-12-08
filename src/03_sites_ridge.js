@@ -43,6 +43,12 @@ function ridgeZoneD(x, z) {
   if (i < 0 || j < 0 || i >= F.ni - 1 || j >= F.nj - 1) return 1e9;
   const k = j * F.ni + i, D = F.D, u = fx - i, v = fz - j; return lerp(lerp(D[k], D[k + 1], u), lerp(D[k + F.ni], D[k + F.ni + 1], u), v);
 }
+// how far a point lies from the crest where the bank stands high: beside it, the same as ridgeZoneD; along the road, short of its low ends
+// (a journey along the crest stops some 300 m onto the bank, the valley falling away on either side, not in the wood before it begins)
+function ridgeStopD(x, z) {
+  const R = RIDGE, L = R.line, b = R.box; if (x < b[0] - 200 || x > b[2] + 200 || z < b[1] - 200 || z > b[3] + 200) return 1e9;
+  let d = 1e9; for (let q = R.hi[0]; q < R.hi[1]; q++) d = Math.min(d, segDist(x, z, L.X[q], L.Z[q], L.X[q + 1], L.Z[q + 1]).d); return d;
+}
 const smaxK = (a, b, k) => { if (k <= 0) return Math.max(a, b); const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.max(a, b) + h * h * k * 0.25; };
 const sminK = (a, b, k) => -smaxK(-a, -b, k);
 // the ground: the land, the bank raised on it (a cutting where the land stands above the crest), the ditch at its foot, the culvert's channel
@@ -117,6 +123,9 @@ function ridgeSetup() {
   let sc = 0, bm = -1e9, sa = 0, sb = L.len; for (let q = 0; q < L.n; q++) { const b = L.H[q] - ridgeLand(L.X[q], L.Z[q]); if (b > bm) { bm = b; sc = q * L.ds; } }
   for (let q = 0; q < L.n; q++) if (L.H[q] - ridgeLand(L.X[q], L.Z[q]) > 2) { sa = q * L.ds; break; }
   for (let q = L.n - 1; q >= 0; q--) if (L.H[q] - ridgeLand(L.X[q], L.Z[q]) > 2) { sb = q * L.ds; break; }
+  // where it stands 12 m or more above the land: a journey that found it stops in sight of that (ridgeStopD), not of its low ends in the wood
+  R.hi = [0, L.n - 1]; for (let q = 0; q < L.n; q++) if (L.H[q] - ridgeLand(L.X[q], L.Z[q]) > 12) { R.hi[0] = q; break; }
+  for (let q = L.n - 1; q >= 0; q--) if (L.H[q] - ridgeLand(L.X[q], L.Z[q]) > 12) { R.hi[1] = q; break; }
   const C0 = ridgeAt(sc); Object.assign(R, { sc, sa, sb, cx: C0.x, cz: C0.z, height: bm });
   // a flight of steps up each face beside the culvert: a slanting terrace cut into the face, from its foot to the crest (ridgeH lays it, the build its stones)
   const sp = (St, f) => { const q = ridgeAt(St.s0 + f * St.along), r = St.foot - f * St.run; return [q.x - q.tz * r * St.side, q.z + q.tx * r * St.side]; };
@@ -131,9 +140,9 @@ function ridgeSetup() {
   // the country's tracks take over from both (kept exactly as laid: the road runs down the middle of the crest)
   const e0 = ridgeAt(0), e1 = ridgeAt(L.len), crest = ev.map(p => p.slice()); crest.push([e1.x + e1.tx * 30, e1.z + e1.tz * 30]);
   const out = [[e0.x, e0.z], [e0.x - e0.tx * 30, e0.z - e0.tz * 30], [e0.x - e0.tx * 60, e0.z - e0.tz * 60]];
-  SITES.push({ id: 'ridge', name: "the Giant's Ridge", kind: 'bank', x: C0.x, z: C0.z, rc: 130, rb: 380, discR: 300, box: R.box, late: true, exact: true, wayKind: WAY.road,
+  SITES.push({ id: 'ridge', name: "the Giant's Ridge", kind: 'bank', x: C0.x, z: C0.z, rc: 130, rb: 380, discR: 300, stopR: 60, box: R.box, late: true, exact: true, wayKind: WAY.road,
     blurb: 'a great bank of earth that carries the road level across a wooded valley, thirty metres above its floor',
-    dist: ridgeZoneD, road: [[C0.x, C0.z]], roads: [crest, out], forest: ridgeForest, keep: ridgeKeep, earth: ridgeEarth });
+    dist: ridgeZoneD, stopD: ridgeStopD, road: [[C0.x, C0.z]], roads: [crest, out], forest: ridgeForest, keep: ridgeKeep, earth: ridgeEarth });
   SITE_H.ridge = ridgeH; R.setupMs = performance.now() - t0;
 }
 
