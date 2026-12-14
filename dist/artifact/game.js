@@ -82,13 +82,14 @@ const G = {
 const SETTINGS_KEY = 'onecity_aldhaven_settings', OLD_SETTINGS_KEY = 'onecity_daggerfall_settings'; // (settings and saves made under the old name are still read)
 const SAVE_KEY = 'onecity_aldhaven_save', OLD_SAVE_KEY = 'onecity_daggerfall_save';
 const NEWS_KEY = 'onecity_aldhaven_news'; // the newest entry of What's new this device has seen
-const settings = { pixelScale: 0, sens: 1, music: 0.5, musicPauses: true, sfx: 0.8, fov: 70, invertY: false, touch: 0, touchSize: 1, showRPG: false, travelSpeed: 20, dbgFly: false, dbgStamina: false, dbgNoFall: true, dbgNoClip: false, homeHalf: false };
+const settings = { pixelScale: 0, sens: 1, music: 0.5, musicPauses: true, sfx: 0.8, fov: 70, invertY: false, touch: 0, touchSize: 1, showRPG: false, travelSpeed: 20, dbgFly: false, dbgStamina: false, dbgNoFall: true, dbgNoClip: false, homeOld: false };
 // the minimalist interface hides character stats and combat until Settings → Interface turns them back on
 const rpgUI = () => !!settings.showRPG;
-// the home country at half its spacing (2026-12-08, built beside today's for the user to choose): ?home=half, or Settings → Debug (which
-// takes effect when the page is next loaded; ?home=base overrides it). Its hills, ranges and valleys stand half as far apart, and so do
-// its villages, hamlets and small places; Aldhaven, Corrinvale, the landmarks and the mountains round it stay where they are
-const HOME_HALF = (() => { try { const q = new URLSearchParams(location.search).get('home'); if (q) return q === 'half'; const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); return !!(s && s.homeHalf); } catch (e) { return false; } })();
+// the home country at half its spacing (built 2026-12-08, the default since the user chose it on 2026-12-14): its hills, ranges and
+// valleys stand half as far apart, and so do its villages, hamlets and small places; Aldhaven, Corrinvale, the landmarks and the
+// mountains round it stay where they are. The home country as it was before is kept: Settings → Debug (which takes effect when the page
+// is next loaded), or ?home=base (?home=half overrides the setting the other way)
+const HOME_HALF = (() => { try { const q = new URLSearchParams(location.search).get('home'); if (q) return q !== 'base'; const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); return !(s && s.homeOld); } catch (e) { return true; } })();
 const HOME_KIND = HOME_HALF ? 'half' : 'base';
 function loadSettings() {
   try { const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || localStorage.getItem(OLD_SETTINGS_KEY) || 'null'); if (s) Object.assign(settings, s); } catch (e) { /* storage unavailable */ }
@@ -12577,7 +12578,7 @@ function portraitOf(e) {
 // docs/CHANGES.md, put in by build.py as [{ n, date, text }], newest first; the newest entry is the version.
 // (Run from src/ unbuilt, the list is empty and the title shows no version.)
 const CHANGES = [
-{"n": 25, "date": "8 Dec 2026", "text": "Beyond the home mountains the land changes twice as often on foot: its kinds of country are half the size, villages, hamlets and the small places to stumble on stand half as far apart, and the roads pass wayside crosses, shrines and wells, with windmills on the rises and sheepfolds on the grazing. Places found out there in an older game are forgotten, and a traveller saved there is set down on firm ground. Settings → Debug has a halved home country to try."},
+{"n": 25, "date": "14 Dec 2026", "text": "The land round Aldhaven and beyond its mountains changes twice as often on foot: hills, villages, hamlets and the small places to stumble on stand closer together, and the roads pass wayside crosses, shrines and wells, windmills and sheepfolds. Aldhaven and the landmarks stay where they were. In an older game, the villages and small places found out in the country have to be found again, and a traveller saved there is set down on firm ground. Settings → Debug brings back the old home country."},
 {"n": 24, "date": "8 Dec 2026", "text": "The title screen shows the version, and *What's new* lists what has changed (marked \"new\" until you have looked). The title reads just \"Aldhaven\" for now."},
 {"n": 23, "date": "8 Dec 2026", "text": "Fast travel stops where you can see the landmark, not where you first find it. A landmark still goes on the map as far off as before."},
 {"n": 22, "date": "8 Dec 2026", "text": "Music fades in and out, and hands over gently from one place's music to the next. The harp and plucked strings are quieter, and so is the music as a whole."},
@@ -12809,8 +12810,8 @@ const UI = {
       <label for="s_nofall">No fall damage</label><input id="s_nofall" type="checkbox" ${settings.dbgNoFall ? 'checked' : ''} data-s="dbgNoFall">
       <label for="s_noclip">No clip (while flying)</label><input id="s_noclip" type="checkbox" ${settings.dbgNoClip ? 'checked' : ''} data-s="dbgNoClip">
       <div class="note">With flying allowed, G takes off and lands. You fly where you look; Space rises, X sinks, Shift is faster.</div>
-      <label for="s_half">Halved home country (a test)</label><input id="s_half" type="checkbox" ${settings.homeHalf ? 'checked' : ''} data-s="homeHalf">
-      <div class="note">Its hills, valleys, villages and small places stand half as far apart; Aldhaven, Corrinvale and the landmarks stay where they are. It takes effect when the game is next loaded. Now playing: ${HOME_HALF ? 'the halved home country' : 'today’s home country'}. <button class="db" data-a="reload">Load again now</button></div></div>
+      <label for="s_old">The old home country</label><input id="s_old" type="checkbox" ${settings.homeOld ? 'checked' : ''} data-s="homeOld">
+      <div class="note">The country round Aldhaven as it was before December 2026: its hills, valleys, villages and small places twice as far apart. It takes effect when the game is next loaded. Now playing: ${HOME_HALF ? 'the home country as it is now' : 'the old home country'}. <button class="db" data-a="reload">Load again now</button></div></div>
       <div class="btns"><button class="db" data-a="back">Back</button>${this.resumeBtn()}</div>`;
     this.open('settings', render, { cls: 'small', leave: this.subLeave(back), onAct: (a) => { if (a === 'resume') this.close(true); else if (a === 'reload') location.reload(); else if (a === 'back') back ? back() : this.close(); } });
   },
@@ -13543,7 +13544,7 @@ function ambush() {
 function serialize() {
   const P = G.player;
   return {
-    v: 3, land: LAND_REV, ...(HOME_HALF ? { home: HOME_KIND } : {}), time: G.time, flags: G.flags, quests: G.quests, wanted: G.wanted, bState: G.bState, weather: G.weather, weatherDay: G.weatherDay,
+    v: 3, land: LAND_REV, home: HOME_KIND, time: G.time, flags: G.flags, quests: G.quests, wanted: G.wanted, bState: G.bState, weather: G.weather, weatherDay: G.weatherDay,
     player: { ...P, pos: [P.pos.x, P.pos.y, P.pos.z], equipIds: Object.fromEntries(Object.entries(P.equip).map(([k, v]) => [k, v ? v.id : null])), equip: undefined, swingT: -1, castT: -1 },
     area: G.area.kind === 'interior' ? { kind: 'interior', id: G.area.building.id } : G.area.kind === 'land' ? { kind: 'land', id: G.area.landId } : { kind: G.area.kind },
   };
@@ -13552,10 +13553,11 @@ function serialize() {
 const RENAMED = [[/Daggerfall/g, 'Aldhaven'], [/the Iliac Bay|Iliac Bay/g, 'Merrow Bay'], [/Arkay/g, 'Saint Hallam'], [/Mages Guild/g, 'Philosophers’ Society'], [/Fighters Guild/g, 'Fencing School'], [/Lysandus/g, 'Aldwin'], [/Gothryd/g, 'Ottmar'], [/Vharzal/g, 'Corvin Ash'],
   [/Soul Gem/g, 'Black Stone'], [/Emperor/g, 'Stadtholder'], [/a Welkynd Stone/g, 'the Great Burning-Glass'], [/\bDaedric\b/g, 'Meteoric'], [/\bEbony\b/g, 'Blackened'], [/\bDwarven\b/g, 'Damascus'], [/\bElven\b/g, 'Blued'], [/"daedric"/g, '"meteoric"'], [/"ebony"/g, '"blackened"'], [/"dwarven"/g, '"damascus"'], [/"elven"/g, '"blued"'],
   [/"magicka"/g, '"spirit"'], [/Magicka/g, 'Spirit'], [/"Breton"/g, '"Townborn"'], [/"Redguard"/g, '"Marcher"'], [/"Nord"/g, '"Highlander"'], [/"Dark Elf"/g, '"Portborn"'], [/"High Elf"/g, '"Courtborn"'], [/"Wood Elf"/g, '"Forester"'], [/"Khajiit"/g, '"Wanderer"'], [/"Argonian"/g, '"Fenlander"'], [/"Spellsword"/g, '"Adept"'], [/"Mage"/g, '"Scholar"']];
-// A game saved in land that has changed since may leave its traveller in a river, a pit or a wall: the halved home country loaded into
-// today's (or the other way round), or a game saved beyond the home mountains before the land there was redrawn at half its spacing
-// (2026-12-08; LAND_REV 2, written with every save since). Such a traveller is set down on the nearest safe ground. A game saved in today's
-// home country and loaded into it is left exactly as it was.
+// A game saved in land that has changed since may leave its traveller in a river, a pit or a wall: a game saved in the old home country
+// (before 2026-12-14 every save, which wrote no home) loaded into the halved one, or the other way round, or a game saved beyond the home
+// mountains before the land there was redrawn at half its spacing (2026-12-08; LAND_REV 2, written with every save since). Such a traveller
+// is set down on the nearest safe ground. In Aldhaven and its fields, the same in both, and in the home country it was saved in, a game is
+// left exactly as it was.
 const LAND_REV = 2;
 function landMoved(data) { if (data.area && data.area.kind !== 'city') return false; const x = data.player.pos[0], z = data.player.pos[2];
   if ((data.home || 'base') !== HOME_KIND) return Math.max(Math.abs(x), Math.abs(z)) > TG.R; // (the city and its fields are the same in both)

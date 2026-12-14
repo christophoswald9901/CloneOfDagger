@@ -1,8 +1,8 @@
-"""Today's home country and the halved one (?home=half) side by side, from the same places: python3 tools/homepair.py OUTDIR [seed]
-Each view is taken in both worlds and put side by side (left: today's, right: halved) in OUTDIR/pair_{view}.jpg, with all of them
+"""The old home country (?home=base) and the halved one (?home=half, the default since 2026-12-14) side by side, from the same places: python3 tools/homepair.py OUTDIR [seed]
+Each view is taken in both worlds and put side by side (left: the old, right: halved) in OUTDIR/pair_{view}.jpg, with all of them
 in OUTDIR/pairs.jpg. A view either stands at a fixed place (Pilgrim's Rise, by Halewood House, Greywatch, the Ninefold Stones, all of
 which stay where they are) or the same distance along the same way (out of Aldhaven by the North Gate road, on the road to Corrinvale),
-which runs elsewhere in the halved land. VIEWS=a,b takes only some. The plans of the two from above: tools/landmap.py with QUERY=home=half."""
+which runs elsewhere in the halved land. VIEWS=a,b takes only some. The plans of the two from above: tools/landmap.py with QUERY=home=base and QUERY=home=half."""
 import asyncio, sys, os, json, re
 sys.path.insert(0, os.path.dirname(__file__)); from cdp import CDP
 from PIL import Image, ImageDraw
@@ -48,7 +48,7 @@ async def capture(query, tag):
 def pair(a, b, label, path):
     A, B = Image.open(a).convert('RGB'), Image.open(b).convert('RGB'); w = 960; A = A.resize((w, int(A.height * w / A.width))); B = B.resize((w, int(B.height * w / B.width)))
     S = Image.new('RGB', (2 * w + 8, A.height + 26), (20, 20, 20)); S.paste(A, (0, 26)); S.paste(B, (w + 8, 26)); d = ImageDraw.Draw(S)
-    d.text((6, 6), f"Today's home country: {label}", fill=(255, 255, 255)); d.text((w + 14, 6), f'Halved: {label}', fill=(255, 230, 140)); S.save(path, quality=88); return S
+    d.text((6, 6), f"The old home country: {label}", fill=(255, 255, 255)); d.text((w + 14, 6), f'Halved: {label}', fill=(255, 230, 140)); S.save(path, quality=88); return S
 
 async def main():
     os.makedirs(OUT, exist_ok=True)

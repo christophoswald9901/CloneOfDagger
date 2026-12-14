@@ -296,7 +296,7 @@ function ambush() {
 function serialize() {
   const P = G.player;
   return {
-    v: 3, land: LAND_REV, ...(HOME_HALF ? { home: HOME_KIND } : {}), time: G.time, flags: G.flags, quests: G.quests, wanted: G.wanted, bState: G.bState, weather: G.weather, weatherDay: G.weatherDay,
+    v: 3, land: LAND_REV, home: HOME_KIND, time: G.time, flags: G.flags, quests: G.quests, wanted: G.wanted, bState: G.bState, weather: G.weather, weatherDay: G.weatherDay,
     player: { ...P, pos: [P.pos.x, P.pos.y, P.pos.z], equipIds: Object.fromEntries(Object.entries(P.equip).map(([k, v]) => [k, v ? v.id : null])), equip: undefined, swingT: -1, castT: -1 },
     area: G.area.kind === 'interior' ? { kind: 'interior', id: G.area.building.id } : G.area.kind === 'land' ? { kind: 'land', id: G.area.landId } : { kind: G.area.kind },
   };
@@ -305,10 +305,11 @@ function serialize() {
 const RENAMED = [[/Daggerfall/g, 'Aldhaven'], [/the Iliac Bay|Iliac Bay/g, 'Merrow Bay'], [/Arkay/g, 'Saint Hallam'], [/Mages Guild/g, 'Philosophers’ Society'], [/Fighters Guild/g, 'Fencing School'], [/Lysandus/g, 'Aldwin'], [/Gothryd/g, 'Ottmar'], [/Vharzal/g, 'Corvin Ash'],
   [/Soul Gem/g, 'Black Stone'], [/Emperor/g, 'Stadtholder'], [/a Welkynd Stone/g, 'the Great Burning-Glass'], [/\bDaedric\b/g, 'Meteoric'], [/\bEbony\b/g, 'Blackened'], [/\bDwarven\b/g, 'Damascus'], [/\bElven\b/g, 'Blued'], [/"daedric"/g, '"meteoric"'], [/"ebony"/g, '"blackened"'], [/"dwarven"/g, '"damascus"'], [/"elven"/g, '"blued"'],
   [/"magicka"/g, '"spirit"'], [/Magicka/g, 'Spirit'], [/"Breton"/g, '"Townborn"'], [/"Redguard"/g, '"Marcher"'], [/"Nord"/g, '"Highlander"'], [/"Dark Elf"/g, '"Portborn"'], [/"High Elf"/g, '"Courtborn"'], [/"Wood Elf"/g, '"Forester"'], [/"Khajiit"/g, '"Wanderer"'], [/"Argonian"/g, '"Fenlander"'], [/"Spellsword"/g, '"Adept"'], [/"Mage"/g, '"Scholar"']];
-// A game saved in land that has changed since may leave its traveller in a river, a pit or a wall: the halved home country loaded into
-// today's (or the other way round), or a game saved beyond the home mountains before the land there was redrawn at half its spacing
-// (2026-12-08; LAND_REV 2, written with every save since). Such a traveller is set down on the nearest safe ground. A game saved in today's
-// home country and loaded into it is left exactly as it was.
+// A game saved in land that has changed since may leave its traveller in a river, a pit or a wall: a game saved in the old home country
+// (before 2026-12-14 every save, which wrote no home) loaded into the halved one, or the other way round, or a game saved beyond the home
+// mountains before the land there was redrawn at half its spacing (2026-12-08; LAND_REV 2, written with every save since). Such a traveller
+// is set down on the nearest safe ground. In Aldhaven and its fields, the same in both, and in the home country it was saved in, a game is
+// left exactly as it was.
 const LAND_REV = 2;
 function landMoved(data) { if (data.area && data.area.kind !== 'city') return false; const x = data.player.pos[0], z = data.player.pos[2];
   if ((data.home || 'base') !== HOME_KIND) return Math.max(Math.abs(x), Math.abs(z)) > TG.R; // (the city and its fields are the same in both)

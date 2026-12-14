@@ -245,8 +245,8 @@ const UI = {
       <label for="s_nofall">No fall damage</label><input id="s_nofall" type="checkbox" ${settings.dbgNoFall ? 'checked' : ''} data-s="dbgNoFall">
       <label for="s_noclip">No clip (while flying)</label><input id="s_noclip" type="checkbox" ${settings.dbgNoClip ? 'checked' : ''} data-s="dbgNoClip">
       <div class="note">With flying allowed, G takes off and lands. You fly where you look; Space rises, X sinks, Shift is faster.</div>
-      <label for="s_half">Halved home country (a test)</label><input id="s_half" type="checkbox" ${settings.homeHalf ? 'checked' : ''} data-s="homeHalf">
-      <div class="note">Its hills, valleys, villages and small places stand half as far apart; Aldhaven, Corrinvale and the landmarks stay where they are. It takes effect when the game is next loaded. Now playing: ${HOME_HALF ? 'the halved home country' : 'today’s home country'}. <button class="db" data-a="reload">Load again now</button></div></div>
+      <label for="s_old">The old home country</label><input id="s_old" type="checkbox" ${settings.homeOld ? 'checked' : ''} data-s="homeOld">
+      <div class="note">The country round Aldhaven as it was before December 2026: its hills, valleys, villages and small places twice as far apart. It takes effect when the game is next loaded. Now playing: ${HOME_HALF ? 'the home country as it is now' : 'the old home country'}. <button class="db" data-a="reload">Load again now</button></div></div>
       <div class="btns"><button class="db" data-a="back">Back</button>${this.resumeBtn()}</div>`;
     this.open('settings', render, { cls: 'small', leave: this.subLeave(back), onAct: (a) => { if (a === 'resume') this.close(true); else if (a === 'reload') location.reload(); else if (a === 'back') back ? back() : this.close(); } });
   },

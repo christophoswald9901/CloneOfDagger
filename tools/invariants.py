@@ -84,7 +84,7 @@ def seeds(arg):
 async def main():
     args = sys.argv[1:]; verbose = '-v' in args; args = [a for a in args if a != '-v']
     opt = dict(zip(args[::2], args[1::2]))
-    ex = '&' + QUERY if QUERY else ''  # (QUERY=home=half: the halved home country)
+    ex = '&' + QUERY if QUERY else ''  # (QUERY=home=base: the old home country)
     runs = [('world', s, f'?seed={s}{ex}') for s in seeds(opt.get('--world', '0-5'))] + [('town', s, f'?seed=0&townseed={s}{ex}') for s in seeds(opt.get('--town', '0-3'))]
     port = HTTP_PORT
     c = CDP(int(os.environ.get('CDP_PORT', '9431'))); failed = []; started = False

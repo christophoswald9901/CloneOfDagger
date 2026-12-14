@@ -24,7 +24,7 @@ def cdn_file(url):
 
 # The port this checkout is served on. HTTP_PORT, or GAME_PORT (its earlier name), when another worktree's server holds 8765.
 HTTP_PORT = os.environ.get('HTTP_PORT') or os.environ.get('GAME_PORT') or '8765'
-# QUERY is added to the address of the game page for every tool, e.g. QUERY=home=half to run them on the halved home country
+# QUERY is added to the address of the game page for every tool, e.g. QUERY=home=base to run them on the old home country (the halved one is the default since 2026-12-14)
 QUERY = os.environ.get('QUERY', '')
 def with_query(url):
     return url + ('&' if '?' in url else '?') + QUERY if QUERY and 'index.html' in url and QUERY not in url else url
