@@ -100,7 +100,18 @@ function wildRelief(x, z, L) {
   if (L) { L[0] = h; L[1] = m; L[2] = floor; return L; }
   return [h * lerp(0.2, 1, floor) - 9 * (1 - floor), floor];
 }
-function wildReliefAt(x, z) { return wildRelief(x, z); } // (the home country's; beyond it the relief is made in layers by reliefAt)
+// the home country's relief (beyond it the relief is made in layers by reliefAt). In the halved home (HOME_HALF) its uplands, ranges,
+// massifs and crags stand at HOME_K.k of their size and its valleys at HOME_K.kv (kept wider, so their sides don't become walls), with
+// the ranges at HOME_K.range of their height and the uplands at HOME_K.broad: so the ground is about as steep as today's (6 % of it
+// steeper than 1 in 2 against 5 %, where the first try, with the ranges at 0.85 of their height, had 13 %). The broad uplands and lowland
+// plains keep their full size (HOME_K.bk), so the country still has its broad vales and high ground and is not one even speckle of hills
+const HOME_K = { k: 0.5, kv: 0.75, range: 0.55, broad: 1, bk: 1 }, _hrL = new Float64Array(6);
+function wildReliefAt(x, z) {
+  if (!HOME_HALF) return wildRelief(x, z);
+  const K = HOME_K, L = _hrL; L[3] = 1; L[4] = 1; L[5] = smoothstep(0.015, 0.17, wildValley(x / K.kv, z / K.kv)[2]); wildRelief(x / K.k, z / K.k, L);
+  const s = WSEED * 131, up = 34 * smoothstep(-0.35, 0.35, fbm((x / K.bk + WSEED * 7919) / 2800, (z / K.bk - WSEED * 6271) / 2800, 3, 301 + s) + 0.12); // (wildRelief's own uplands, at their size)
+  const fl = L[2], h = K.broad * up + K.range * L[1] * lerp(0.35, 1, up / 34); return [h * lerp(0.2, 1, fl) - 9 * (1 - fl), fl]; // (the ranges low in the broad vales)
+}
 /* ---------------- the relief beyond the home country ----------------
    One relief made of layers of fixed size, and each kind of country (03_regions.js) says how much height each layer carries: the uplands
    and plains (RP.broad, about a kilometre across), the ranges in them (RP.range, their spurs some hundreds of metres apart), the crags on
@@ -131,7 +142,7 @@ function reliefAt(x, z, rw) {
   const f = R.lift, b = RELIEF.h * ((R.broad * (Y.mean[0] + f * (L[0] - Y.mean[0])) + RELIEF.range * R.range * (Y.mean[1] + f * (L[1] - Y.mean[1]))) * lerp(0.2, 1, L[2]) - 9 * R.broad * (1 - L[2]));
   const w = R.fade = smoothstep(0, RELIEF.fade, homeOut(x, z));
   if (w >= 1) { R.wild[0] = b; R.wild[1] = L[2]; return R; }
-  const a = wildRelief(x, z); R.wild[0] = lerp(a[0] * R.broad, b, w); R.wild[1] = lerp(a[1], L[2], w); return R; // (by the home country, its own relief at its own size)
+  const a = wildReliefAt(x, z); R.wild[0] = lerp(a[0] * R.broad, b, w); R.wild[1] = lerp(a[1], L[2], w); return R; // (by the home country, its own relief at its own size)
 }
 // the layers at a point beyond home, unweighted (for the tools): [uplands, ranges, valley floor, knolls, hillocks, swells]
 function reliefLayers(x, z) { const L = new Float64Array(6); L[3] = 1; L[4] = 1; L[5] = smoothstep(0.015, 0.17, wildValley(x / RELIEF.kv, z / RELIEF.kv)[2]); wildRelief(x / RELIEF.k, z / RELIEF.k, L); return [L[0], L[1], L[2], knollAt(x, z), hillockAt(x, z), swellAt(x, z)]; }

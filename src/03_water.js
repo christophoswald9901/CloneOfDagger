@@ -119,7 +119,11 @@ function trimHomeRivers() {
   const L = LAND, S = L.segs; let cut = 0;
   for (const R of L.rivers) { let q0 = 0; while (q0 < R.P.length && rimDist0(R.P[q0][0], R.P[q0][1]) < -330) q0++; if (!q0) continue; cut++;
     R.full = { P: R.P, w: R.w, wl: R.wl }; q0 = Math.min(q0, R.P.length - 2); R.P = R.P.slice(q0); R.w = R.w.slice(q0); R.wl = R.wl.slice(q0); }
-  for (let o = 0; o < S.length; o += LS) if (rimDist0(S[o], S[o + 1]) < -330 && rimDist0(S[o + 2], S[o + 3]) < -330) { S[o + 6] = 0; S[o + 7] = 0; S[o + 8] = 0; S[o + 9] = 0; } // their valleys with them
+  // (in the halved home a river kept may wander into the band in mid-course: there its valley stays, or it would run in a trench)
+  const kept = HOME_HALF ? new SHash(60) : null; if (kept) for (const R of L.rivers) for (let q = 0; q < R.P.length; q += 2) { const [x, z] = R.P[q]; kept.add([x, z], [x, z, x, z]); }
+  const keep = o => { if (!kept) return false; const mx = (S[o] + S[o + 2]) / 2, mz = (S[o + 1] + S[o + 3]) / 2, r = Math.hypot(S[o + 2] - S[o], S[o + 3] - S[o + 1]) / 2 + S[o + 6] + 25;
+    return kept.query(mx - r, mz - r, mx + r, mz + r).some(p => Math.hypot(p[0] - mx, p[1] - mz) < r); };
+  for (let o = 0; o < S.length; o += LS) if (rimDist0(S[o], S[o + 1]) < -330 && rimDist0(S[o + 2], S[o + 3]) < -330 && !keep(o)) { S[o + 6] = 0; S[o + 7] = 0; S[o + 8] = 0; S[o + 9] = 0; } // their valleys with them
   L.trimmed = cut; if (!cut) return;
   // the cells the water is looked up by, for the ground (wh) and for the ways (rh)
   const WH = new Map(), C = 48, rh = new Map();
@@ -266,9 +270,16 @@ function* planLandGen(K) {
     built[rivers.indexOf(R)] = { V, wl, w };
     // the water's own course: meanders within the valley floor, sampled finely for the ground and the water
     const P0 = resampleEven(V, 4), PL = P0.length, Pw = [], Pwl = [];
-    for (let q = 0; q < PL; q++) { const f = q / (PL - 1) * (L - 1), a = Math.floor(f), b = Math.min(L - 1, a + 1), u = f - a; Pw.push(lerp(w[a], w[b], u) * (1 + 0.34 * fbm(q * 4 / 110 + sd * 0.7, 9.1, 2, 383) * Math.min(1, R.gin ? q / 30 : 1, R.gout ? (PL - 1 - q) / 30 : 1))); Pwl.push(lerp(wl[a], wl[b], u)); } // wider in the pools, narrower at the riffles
+    // where each point of the course lies along the valley line, as a fraction of its points: by the distance along it (the meanders
+    // stretch the line's 20 m steps unevenly, and on a steep stream a point counted off by number drew its water metres under the ground).
+    // Today's home country keeps the count (its plan stays as it was)
+    const at = (() => { if (home && !HOME_HALF) return q => q / (PL - 1) * (L - 1);
+      const cv = [0], cp = [0]; for (let q = 1; q < L; q++) cv.push(cv[q - 1] + Math.hypot(V[q][0] - V[q - 1][0], V[q][1] - V[q - 1][1])); for (let q = 1; q < PL; q++) cp.push(cp[q - 1] + Math.hypot(P0[q][0] - P0[q - 1][0], P0[q][1] - P0[q - 1][1]));
+      const k = cv[L - 1] / (cp[PL - 1] || 1); let a = 0; return q => { const s = cp[q] * k; while (a < L - 2 && cv[a + 1] < s) a++; return Math.min(L - 1, a + clamp((s - cv[a]) / ((cv[a + 1] - cv[a]) || 1), 0, 1)); }; })(); // (asked for in order)
+    const fq = new Float64Array(PL); for (let q = 0; q < PL; q++) fq[q] = at(q);
+    for (let q = 0; q < PL; q++) { const f = fq[q], a = Math.floor(f), b = Math.min(L - 1, a + 1), u = f - a; Pw.push(lerp(w[a], w[b], u) * (1 + 0.34 * fbm(q * 4 / 110 + sd * 0.7, 9.1, 2, 383) * Math.min(1, R.gin ? q / 30 : 1, R.gout ? (PL - 1 - q) / 30 : 1))); Pwl.push(lerp(wl[a], wl[b], u)); } // wider in the pools, narrower at the riffles
     const pn = P0.map((_, q) => { const a = P0[Math.max(0, q - 1)], b = P0[Math.min(PL - 1, q + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; });
-    const P = P0.map((p, q) => { const off = (4 + Pw[q] * 1.7) * fbm(q * 4 / 150 + sd * 1.3, 3.3, 2, 371) * Math.min(1, q / 10, (PL - 1 - q) / 10) * (mk ? mk[Math.min(L - 1, Math.round(q / (PL - 1) * (L - 1)))] : 1); return [p[0] + pn[q][0] * off, p[1] + pn[q][1] * off]; });
+    const P = P0.map((p, q) => { const off = (4 + Pw[q] * 1.7) * fbm(q * 4 / 150 + sd * 1.3, 3.3, 2, 371) * Math.min(1, q / 10, (PL - 1 - q) / 10) * (mk ? mk[Math.min(L - 1, Math.round(fq[q]))] : 1); return [p[0] + pn[q][0] * off, p[1] + pn[q][1] * off]; });
     const xs = P.map(p => p[0]), zs = P.map(p => p[1]), pad = 30;
     R.out = { P, w: Pw, wl: Pwl, end: R.end, hand: !!R.hand, gin: !!R.gin, gout: !!R.gout, box: [Math.min(...xs) - pad, Math.min(...zs) - pad, Math.max(...xs) + pad, Math.max(...zs) + pad] };
   }

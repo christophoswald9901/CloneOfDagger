@@ -59,7 +59,7 @@ python3 tools/endless.py 0 1 2                  # rivers, roads and ground acros
 python3 tools/digest.py tools/out/d.json 0 1 2  # the home country's plan; --diff against an earlier file: it must not change by accident
 ```
 
-The home country is planned under `LEGACY = 1` (the land as it was before the world went on), so its rivers, villages and fields stay where they are. Keep it that way: change what lies beyond freely, but a change to the home plan should be a decision, not a side effect.
+The home country is planned under `LEGACY = 1` (the land as it was before the world went on), so its rivers, villages and fields stay where they are. Since 2026-12-14 the default home is the halved one (`HOME_HALF`, item 14, the user's decision); the old home stays reachable with `?home=base` or Settings → Debug. Keep both as they are: change what lies beyond freely, but a change to either home plan should be a decision, not a side effect. Run `digest.py --diff` on both: the default, and the old with `QUERY=home=base`.
 
 Other sessions may be running the same tools from other worktrees. If port 8765 is taken, serve this checkout on another port and set `HTTP_PORT` to it, and set `CDP_PORT` (default 9333) to a free port, or the tools will photograph or disturb another session's build.
 
