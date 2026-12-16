@@ -141,8 +141,8 @@ const POI = {
         gb.box(-0.5, 1.2, -4.6, 0.5, 1.35, -2.0, 'woodDark', 1, 1); // the ladder's foot, and the tail pole that turns it
         const hy = 6.6, hz = 2.35; gb.box(-0.35, hy - 0.35, 2.0, 0.35, hy + 0.35, 2.7, 'woodDark', 1, 1); // the windshaft's end
         for (let k = 0; k < 4; k++) { const a = tl + k * Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a), P = (r, s) => [ca * r - sa * s, hy + sa * r + ca * s, hz];
-          for (const hn of [[0, 0, 1], [0, 0, -1]]) { gb.quad4('woodDark', P(0, -0.12), P(8.8, -0.12), P(8.8, 0.12), P(0, 0.12), [0, 0], [4, 0], [4, 0.1], [0, 0.1], hn); // the stock
-            gb.quad4('cloth', P(1.6, 0.18), P(8.4, 0.18), P(8.4, 1.55), P(1.6, 1.55), [0, 0], [3, 0], [3, 1], [0, 1], hn); } } // the sail
+          for (const hn of [[0, 0, 1], [0, 0, -1]]) gb.quad4('woodDark', P(0, -0.12), P(8.8, -0.12), P(8.8, 0.12), P(0, 0.12), [0, 0], [4, 0], [4, 0.1], [0, 0.1], hn); // the stock
+          gb.quad4('cloth', P(1.6, 0.18), P(8.4, 0.18), P(8.4, 1.55), P(1.6, 1.55), [0, 0], [3, 0], [3, 1], [0, 1], [0, 0, sunSide(p.ang)]); } // the sail, as light from behind as from the front: the sun comes through the cloth
         gb.xf = null; col(0, 0, 0, 2.6, 2.6, y0 - 1, y0 + 8.9); break; }
       case 'cross': // a wayside cross of stone on two steps, its arms across the way
         box(0, 0, 0, y0 - 0.4, -1.1, 0, -1.1, 1.1, 0.75, 1.1, { side: 'stone', top: 'stoneLight' }); box(0, 0, 0, y0 + 0.35, -0.7, 0, -0.7, 0.7, 0.75, 0.7, { side: 'stone', top: 'stoneLight' });

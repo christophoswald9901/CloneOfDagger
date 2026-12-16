@@ -8,6 +8,9 @@ How to add an entry (every merge to main that changes the game adds one, before 
 - Under it, one or two lines in plain words about what a player sees or does differently, not how it was built.
 - `python3 build.py` reads this file and refuses one whose numbers don't count down by one to 1 or whose dates run backwards.
 
+## 26 · 2026-12-16
+Villages, hamlets, farms and windmills can be seen from much further off, over a kilometre where the land and the weather allow, so there is more ahead to walk towards. After dark their lit windows show from afar.
+
 ## 25 · 2026-12-15
 The land round Aldhaven and beyond its mountains changes twice as often on foot: hills, villages, hamlets and the small places to stumble on stand closer together, and the roads pass wayside crosses, shrines and wells, windmills and sheepfolds. Aldhaven and the landmarks stay where they were. In an older game, the villages and small places found out in the country have to be found again, and a traveller saved there is set down on firm ground. Settings → Debug brings back the old home country.
 
