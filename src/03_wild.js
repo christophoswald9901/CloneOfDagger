@@ -289,6 +289,7 @@ const Wild = {
     // the coarse ring reaches a cell under the fine one, pushed back in depth: where they overlap the fine ground shows, and no crack opens between them
     for (const m of [env.mats.wFarO]) { m.polygonOffset = true; m.polygonOffsetFactor = 2; m.polygonOffsetUnits = 16; }
     { const m = env.mats.wFarH; m.polygonOffset = true; m.polygonOffsetFactor = 4; m.polygonOffsetUnits = 32; } // and the whole country's mesh under the coarse ring, likewise
+    FarPlaces.init(area, env);
     this.farTrees = { grove: new FarTrees(area, treeSprite('grove', 60).tex[0], 10.5, 8), pine: new FarTrees(area, treeSprite('pine', 20).tex[0], 6, 13) };
     this.mean = { grass: texMeanLin('grass'), cliff: texMeanLin('cliff'), scree: texMeanLin('scree'), sand: texMeanLin('sand'), noise: texMeanLin('farNoise'), water: texMeanLin('water'), dirt: texMeanLin('dirt'), gravel: texMeanLin('gravel'),
       fWheat: texMeanLin('wheat'), fBarley: texMeanLin('barley'), fPlowed: texMeanLin('plowed'), fMeadow: texMeanLin('meadow'), fGreens: texMeanLin('greens') };
@@ -419,7 +420,7 @@ const Wild = {
 
   update(cp, yaw) {
     if (!this.on) return;
-    this.yawU.value = yaw;
+    this.yawU.value = yaw; FarPlaces.update();
     this.sea.position.set(Math.round(cp.x / 60) * 60, SEA - 0.12, Math.round(cp.z / 60) * 60);
     const x = cp.x, z = cp.z; this.follow(x, z);
     const tw = performance.now(); World.update(x, z, this.fast); // the countries ahead are planned a little each frame
@@ -495,7 +496,7 @@ const Wild = {
       flush();
     });
     // the farmstead here, if any (laid out the same whichever chunk asks): its yard levelled, its front to the way
-    const frng = new RNG(Math.floor(_h2(i, j, 78 + WSEED) * 2147483647)), farm = Settle.farmsIn(x0, z0, x0 + WC, z0 + WC)[0] || null, HF = this.handHash.query(x0 - 80, z0 - 80, x0 + WC + 80, z0 + WC + 80);
+    const farm = Settle.farmsIn(x0, z0, x0 + WC, z0 + WC)[0] || null, HF = this.handHash.query(x0 - 80, z0 - 80, x0 + WC + 80, z0 + WC + 80);
     if (farm) { const hs = []; for (let q = -2; q <= 2; q++) for (let r = -2; r <= 2; r++) hs.push(Hb[clamp(Math.round((farm.z + r * 7 - z0) / WCELL) + B, 0, S - 1) * S + clamp(Math.round((farm.x + q * 7 - x0) / WCELL) + B, 0, S - 1)]); farm.y = hs.reduce((a, v) => a + v, 0) / hs.length; }
     if (farm) { const o = mkObb(farm.x, farm.z, farm.ang, 15, 14); for (let b = 0; b < S; b++) for (let a = 0; a < S; a++) { const d = padDist({ o }, x0 + (a - B) * WCELL, z0 + (b - B) * WCELL); if (d < 9) Hb[b * S + a] = lerp(Hb[b * S + a], farm.y, 1 - smoothstep(0, 9, d)); } }
     const best = new Float32Array(S * S).fill(99); // distance to the nearest track, round the chunk
@@ -634,7 +635,7 @@ const Wild = {
     const group = c.group = new THREE.Group();
     for (const [k, g] of groups) { const m = groupMesh(g, E.mats[k], x0, z0); m.renderOrder = { wMudO: 1, wEarthO: 1, wSandO: 1, wScreeO: 2, wRockO: 3, wFoam: 4 }[k] || 0; group.add(m); }
     // tracks through this chunk
-    const gb = new GB();
+    const gb = new GB(), bb = new GB(); // (bb: what is built to be seen from afar, in the haze of the far forms: see 03_wild_far.js)
     for (const { R, q0, q1 } of rivRuns) { // the water: one ribbon along the river, level across, always falling downstream
       const g = gb.grp('wStream'); const E2 = q => { const A = R.P[Math.max(0, q - 3)], Bq = R.P[Math.min(R.P.length - 1, q + 3)], l = Math.hypot(Bq[0] - A[0], Bq[1] - A[1]) || 1, nx = -(Bq[1] - A[1]) / l, nz = (Bq[0] - A[0]) / l;
         const P0 = R.P[Math.max(0, q - 2)], P1 = R.P[q], P2 = R.P[Math.min(R.P.length - 1, q + 2)], ax2 = P1[0] - P0[0], az2 = P1[1] - P0[1], bx2 = P2[0] - P1[0], bz2 = P2[1] - P1[1];
@@ -667,33 +668,27 @@ const Wild = {
     const blocks = []; // ground kept clear of plants: yards and buildings
     if (farm) {
       const FX = makeXf(farm.x, farm.z, farm.ang, farm.y), saved = this.area.colliders; this.area.colliders = [];
-      gb.setXf(...xfP(FX, -4, 3), farm.ang, farm.y);
-      const fk = regionPick(farm.x, farm.z, _h2(Math.round(farm.x), Math.round(farm.z), 591)), FB = RG_BUILD[fk]; // built as the country builds
-      makeBuilding(this.area, gb, frng, { fp: { x0: -5, z0: -3.5, x1: 5, z1: 3.5 }, stories: 1, style: fk ? frng.pick(FB.walls) : frng.pick(['timber2', 'timber2', 'stone', 'plaster']), roof: 'gable', roofKey: fk ? FB.roofs[Math.floor(_h2(Math.round(farm.x), Math.round(farm.z), 592) * FB.roofs.length)] : 'roofThatch', roofTint: fk ? FB.tint : [1, 0.95, 0.85], doorT: 0.5, found: 0.8, chimney: 1 });
-      gb.setXf(...xfP(FX, 6, -5), farm.ang + Math.PI / 2, farm.y);
-      makeBuilding(this.area, gb, frng, { fp: { x0: -6, z0: -4.5, x1: 6, z1: 4.5 }, h: 5.2, style: FB.barn, roof: 'gable', roofKey: FB.barnRoof, roofTint: fk ? FB.tint.map(v => v * 0.88) : [0.85, 0.8, 0.75], doorT: 0.5, doorW: 2.6, doorH: 3.2, doorKey: 'doorDark', winRate: 0.2, found: 0.8, chimney: 0 });
-      gb.xf = null; c.cols.push(...this.area.colliders); this.area.colliders = saved;
+      const FP = farmParts(farm); for (const { at, spec } of FP.parts) { bb.setXf(...xfP(FX, at[0], at[1]), farm.ang + at[2], farm.y); makeBuilding(this.area, bb, FP.rng, { ...spec, found: 0.8 }); } // the house and the barn, built as the country builds
+      bb.xf = null; c.cols.push(...this.area.colliders); this.area.colliders = saved;
       drapePatch(gb, 'gDirt', FX, -13, -12, 13, 12, { cell: 4, lift: 0.04 });
-      for (let k = 0; k < 5; k++) { const [hx, hz] = xfP(FX, frng.range(-10, 10), frng.range(6, 11)); fl.hay.push([hx, this.heightAt(hx, hz), hz, frng.range(0.8, 1.2)]); }
-      for (const [lx, lz] of [[-14, -9], [14, 10], [-13, 12]]) { const [tx, tz] = xfP(FX, lx, lz); const th = this.heightAt(tx, tz); fl[[null, 'beech', 'willow', 'thorn', null][fk] ? (frng.next(), [null, 'beech', 'willow', 'thorn', null][fk]) : frng.pick(['oak0', 'oak1', 'pine'])].push([tx, th - 0.15, tz, frng.range(0.9, 1.15)]); c.cols.push({ x0: tx - 0.35, z0: tz - 0.35, x1: tx + 0.35, z1: tz + 0.35, y0: th - 1, y1: th + 9 }); }
+      const FY = farmYard(farm, FP); for (const [hx, hz, sc] of FY.hay) fl.hay.push([hx, this.heightAt(hx, hz), hz, sc]);
+      for (const [kind, tx, tz, sc] of FY.trees) { const th = this.heightAt(tx, tz); fl[kind].push([tx, th - 0.15, tz, sc]); c.cols.push({ x0: tx - 0.35, z0: tz - 0.35, x1: tx + 0.35, z1: tz + 0.35, y0: th - 1, y1: th + 9 }); }
       blocks.push(mkObb(farm.x, farm.z, farm.ang, 16, 15));
     }
     for (const T of TOWNS) if (T.buildChunk(x0, z0, WC, gb, c.cols, fl, blocks)) yield; // a town's houses, walls and streets in this square
-    for (const p of POI.list) if (p.x >= x0 && p.x < x0 + WC && p.z >= z0 && p.z < z0 + WC) POI.build(p, gb, c.cols, fl, blocks, (x, z) => this.heightAt(x, z));
+    for (const p of POI.list) if (p.x >= x0 && p.x < x0 + WC && p.z >= z0 && p.z < z0 + WC) POI.build(p, FAR_POI[p.kind] ? bb : gb, c.cols, fl, blocks, (x, z) => this.heightAt(x, z));
     for (const h of POI.housesIn(x0 - 12, z0 - 12, x0 + WC + 12, z0 + WC + 12)) { blocks.push(mkObb(h.x, h.z, h.ang, 7, 6.5));
       if (h.x < x0 || h.x >= x0 + WC || h.z < z0 || h.z >= z0 + WC) continue;
-      const hr = new RNG(h.seed), cs = obbCorners(mkObb(h.x, h.z, h.ang, 4.6, 3.6)), y = Math.min(...cs.map(([a, b]) => this.heightAt(a, b))), top = Math.max(...cs.map(([a, b]) => this.heightAt(a, b))), saved = this.area.colliders; this.area.colliders = [];
-      const hk = regionPick(h.x, h.z, _h2(h.seed, 3, 593)), HB = RG_BUILD[hk]; // each house built as its country builds
-      gb.setXf(h.x, h.z, h.ang, y); makeBuilding(this.area, gb, hr, { fp: { x0: -4.5, z0: -3.5, x1: 4.5, z1: 3.5 }, stories: hr.chance(0.25) && hk !== RG.moor ? 2 : 1, style: hr.pick(HB.walls), roof: 'gable', roofKey: hk ? (hr.next(), HB.roofs[Math.floor(_h2(h.seed, 4, 594) * HB.roofs.length)]) : hr.chance(0.7) ? 'roofThatch' : 'roofSlate', roofTint: HB.tint, doorT: 0.5, found: top - y + 0.8, chimney: 0.9, wealth: 0.8 }); gb.xf = null;
+      const CS = cottageSpec(h), cs = obbCorners(mkObb(h.x, h.z, h.ang, 4.6, 3.6)), y = Math.min(...cs.map(([a, b]) => this.heightAt(a, b))), top = Math.max(...cs.map(([a, b]) => this.heightAt(a, b))), saved = this.area.colliders; this.area.colliders = [];
+      bb.setXf(h.x, h.z, h.ang, y); makeBuilding(this.area, bb, CS.rng, { ...CS.spec, found: top - y + 0.8 }); bb.xf = null;
       c.cols.push(...this.area.colliders); this.area.colliders = saved;
-      const [gx, gz] = xfP(makeXf(h.x, h.z, h.ang), 0, -9); if (hr.chance(0.7)) drapePatch(gb, hr.chance(0.5) ? 'fGreens' : 'fPlowed', makeXf(gx, gz, h.ang), -4, -3, 4, 3, { cell: 3, lift: 0.05, uvFrame: true }); // a garden behind
-      for (let k = 0; k < 2; k++) { const [tx, tz] = xfP(makeXf(h.x, h.z, h.ang), hr.range(-9, 9) + (k ? 7 : -7), hr.range(-14, -8)); const th = this.heightAt(tx, tz); fl[[null, 'beech', 'willow', 'birch', null][hk] ? (hr.next(), [null, 'beech', 'willow', 'birch', null][hk]) : hr.pick(['oak0', 'oak1', 'oak2'])].push([tx, th - 0.15, tz, hr.range(0.8, 1.1)]); c.cols.push({ x0: tx - 0.35, z0: tz - 0.35, x1: tx + 0.35, z1: tz + 0.35, y0: th - 1, y1: th + 9 }); } }
+      const CY = cottageYard(h, CS), [gx, gz] = xfP(makeXf(h.x, h.z, h.ang), 0, -9); if (CY.garden) drapePatch(gb, CY.garden, makeXf(gx, gz, h.ang), -4, -3, 4, 3, { cell: 3, lift: 0.05, uvFrame: true }); // a garden behind
+      for (const [kind, tx, tz, sc] of CY.trees) { const th = this.heightAt(tx, tz); fl[kind].push([tx, th - 0.15, tz, sc]); c.cols.push({ x0: tx - 0.35, z0: tz - 0.35, x1: tx + 0.35, z1: tz + 0.35, y0: th - 1, y1: th + 9 }); } }
     for (const H of Settle.list) { const [wx, wz] = H.well; if (wx < x0 || wx >= x0 + WC || wz < z0 || wz >= z0 + WC) continue; POI.build({ kind: 'well', x: wx, z: wz, ang: 0, r: 4 }, gb, c.cols, fl, blocks, (x, z) => this.heightAt(x, z));
       if (H.green) { const [gx, gz, gr] = H.green; drapeDisc(gb, 'gGrass', gx, gz, gr, { segs: 18, rings: 3, lift: 0.04 }); blocks.push(mkObb(gx, gz, 0, gr * 0.7, gr * 0.7)); } else drapeDisc(gb, 'gGrass', H.x, H.z, 6, { segs: 12, rings: 2, lift: 0.04 }); } // a village's green
     for (const b of Settle.builds) { if (b.x < x0 || b.x >= x0 + WC || b.z < z0 || b.z >= z0 + WC) continue; // a village's chapel: stone and slate, a bell-cote on its west gable
-      const hr = new RNG(b.seed), cs = obbCorners(b.o), y = Math.min(...cs.map(([a, q]) => this.heightAt(a, q))), top = Math.max(...cs.map(([a, q]) => this.heightAt(a, q))), saved = this.area.colliders; this.area.colliders = [];
-      gb.setXf(b.x, b.z, b.ang, y); makeBuilding(this.area, gb, hr, { fp: { x0: -7.5, z0: -4.6, x1: 7.5, z1: 4.6 }, h: 5.6, style: ['stone', 'stoneLight', 'brick', 'stone', 'stone'][regionKind(b.x, b.z)], roof: 'gable', roofKey: ['roofSlate', 'roofSlate', 'roofRed', 'roofSlate', 'roofBrown'][regionKind(b.x, b.z)], roofTint: [0.95, 0.95, 1], doorT: 0.5, found: top - y + 0.8, chimney: 0, winRate: 0.5, wealth: 0.7 });
-      gb.box(-8.1, 5.0, -0.7, -6.7, 9.6, 0.7, { side: 'stone', top: 'roofSlate' }, 2, 2); gb.box(-8.25, 9.6, -0.85, -6.55, 9.9, 0.85, 'roofSlate', 1, 1); gb.xf = null;
+      const cs = obbCorners(b.o), y = Math.min(...cs.map(([a, q]) => this.heightAt(a, q))), top = Math.max(...cs.map(([a, q]) => this.heightAt(a, q))), saved = this.area.colliders; this.area.colliders = [];
+      bb.setXf(b.x, b.z, b.ang, y); makeBuilding(this.area, bb, new RNG(b.seed), { ...chapelSpec(b), found: top - y + 0.8 }); bellCote(bb); bb.xf = null;
       c.cols.push(...this.area.colliders); this.area.colliders = saved; blocks.push(mkObb(b.x, b.z, b.ang, 10, 8)); }
     // the farmed strips laid from here (each drawn by the chunk its middle lies in; it may reach a little into the chunks beside), hedged all round
     // (or walled on the uplands), sheep in the pasture. The strips of a block come from the settlement plan, the same whichever chunk asks
@@ -837,7 +832,7 @@ const Wild = {
     // tracks and fields lie in the same light as the ground under them; the crops keep their own colour (not the tint of heath or wood floor round them)
     for (const [k, g] of gb.g) { if (!/^(rDirt|rGravel|f[A-Z]|gDirt)/.test(k)) continue; const st = g.rgba ? 4 : 3, crop = k[0] === 'f', ft = k === 'fMeadow' ? [1.12, 1.0, 0.74] : [1.06, 0.98, 0.8];
       for (let v = 0; v < g.p.length / 3; v++) { const x = g.p[v * 3], z = g.p[v * 3 + 2], cc = crop ? litAt(x, z).map((l, q) => l * ft[q]) : colAt(x, z); g.c[v * st] = cc[0]; g.c[v * st + 1] = cc[1]; g.c[v * st + 2] = cc[2]; } }
-    if (gb.g.size) group.add(gb.build(E.mats, x0, z0));
+    if (gb.g.size) group.add(gb.build(E.mats, x0, z0)); if (bb.g.size) group.add(FarPlaces.real(bb, x0, z0));
     group.traverse(o => { o.matrixAutoUpdate = false; });
     return c;
   },
@@ -872,10 +867,10 @@ const Wild = {
       }
       if (b % 3 === 2) yield;
     }
-    const g = { p: [], u: [], c: [], i: [] }, x1 = ox + n * C, z1 = oz + n * C, IR = this.innerU.value;
+    const g = { p: [], u: [], c: [], i: [] }, x1 = ox + n * C, z1 = oz + n * C;
     for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
-      const x = ox + a * C, z = oz + b * C;
-      if (inner ? (x >= -TG.R && x + C <= TG.R && z >= -TG.R && z + C <= TG.R) : (x >= IR.x + 64 && x + C <= IR.z - 64 && z >= IR.y + 64 && z + C <= IR.w - 64)) continue; // ground nearer in has its own (the coarse ring keeps one cell of overlap)
+      const x = ox + a * C, z = oz + b * C; if (a === 0 && b % 16 === 15) yield;
+      if (inner && x >= -TG.R && x + C <= TG.R && z >= -TG.R && z + C <= TG.R) continue; // the hand-made ground has its own (the coarse ring is made whole: where the fine one lies is left to its shader, as that one moves on several times before this is made again, and a hole left for it would open behind the player)
       const hs = [hb(a, b), hb(a + 1, b), hb(a, b + 1), hb(a + 1, b + 1)]; if (Math.max(...hs) < SEA - 3) continue;
       const base = g.p.length / 3;
       [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(([di, dj], q) => { const vx = x + di * C, vz = z + dj * C, k = ((b + dj) * (n + 1) + a + di) * 3; g.p.push(vx, hs[q], vz); g.u.push((vx + hs[q] * 0.7) / 6, (vz - hs[q] * 0.7) / 6); g.c.push(col[k], col[k + 1], col[k + 2]); }); // (the height shifts the grain, so steep faces are not streaked)
@@ -903,7 +898,7 @@ const Wild = {
     // so from afar the farmland reads as a patchwork of hedged blocks (the near ground has the real ones)
     { const hc = M.grass.map((v, q) => v * [0.42, 0.5, 0.38][q] / M.noise[q]), lift = inner ? 0.55 : 1.8, step = inner ? C * 0.7 : C * 0.6;
       const patch = (o, lx0, lx1, lz0, lz1, key, dark) => { // dark: [left, right, near end, far end] edged with hedge colour
-        const fc = key === 'fMeadow' ? M.fMeadow.map((v, q) => lerp(v, M.grass[q] * [1.02, 0.96, 0.78][q], 0.6)) : M[key], e = inner ? 1.6 : 5, ek = inner ? 1 : 0.55, us = [lx0, lx0 + e], vs = [lz0, lz0 + e]; for (let t = lx0 + e + step; t < lx1 - e - 0.5; t += step) us.push(t); us.push(lx1 - e, lx1); for (let t = lz0 + e + step; t < lz1 - e - 0.5; t += step) vs.push(t); vs.push(lz1 - e, lz1);
+        const fc = key === 'fMeadow' ? M.fMeadow.map((v, q) => lerp(v, M.grass[q] * [1.02, 0.96, 0.78][q], 0.6)) : M[key], hedged = dark.some(v => v), e = !hedged ? 0 : inner ? 1.6 : 5, ek = inner ? 1 : 0.55, us = hedged ? [lx0, lx0 + e] : [lx0], vs = hedged ? [lz0, lz0 + e] : [lz0]; for (let t = lx0 + e + step; t < lx1 - e - 0.5; t += step) us.push(t); us.push(...(hedged ? [lx1 - e, lx1] : [lx1])); for (let t = lz0 + e + step; t < lz1 - e - 0.5; t += step) vs.push(t); vs.push(...(hedged ? [lz1 - e, lz1] : [lz1]));
         const base = r.p.length / 3, nu = us.length, nv = vs.length;
         for (let b = 0; b < nv; b++) for (let a = 0; a < nu; a++) { const [x, z] = xfP(o, us[a], vs[b]), y = hAt(x, z), d = C * 0.5, gx = (hAt(x + d, z) - hAt(x - d, z)) / (2 * d), gz = (hAt(x, z + d) - hAt(x, z - d)) / (2 * d), sh = terrainShade(v3norm([-gx * 2.4, 1, -gz * 2.4]));
           const edge = (a === 0 && dark[0]) || (a === nu - 1 && dark[1]) || (b === 0 && dark[2]) || (b === nv - 1 && dark[3]); r.p.push(x, y + lift, z); r.u.push(x / 6, z / 6);
@@ -912,20 +907,23 @@ const Wild = {
       let nb = 0; for (const o of Settle.blocksIn(ox, oz, x1, z1)) {
         if (++nb % 40 === 0) yield;
         if (o.x < ox + 4 || o.x > x1 - 4 || o.z < oz + 4 || o.z > z1 - 4) continue;
-        if (!inner && o.x > IR.x + 40 && o.x < IR.z - 40 && o.z > IR.y + 40 && o.z < IR.w - 40) continue; // (the fine ring has it)
         if (Settle.ufAt(o.x, o.z) < 0.3) continue;
         if (!inner) { patch(o, -o.hx - 1.2, o.hx + 1.2, -o.hz - 1.2, o.hz + 1.2, Settle.cropOf(o, 0), [1, 1, 1, 1]); continue; }
         for (let k = 0; k < o.n; k++) { const lx = -o.hx + o.pw / 2 + k * (o.pw + 2.4), [sx, sz] = xfP(o, lx, 0); if (Settle.ufAt(sx, sz) < 0.3 || this.trackD(sx, sz) < 9) continue; const rv = riverNear(sx, sz, 40); if (rv && rv.d < rv.w / 2 + 20) continue;
           const op = o.open; patch(o, lx - o.pw / 2 - 1.2, lx + o.pw / 2 + 1.2, -o.hz - 1.2, o.hz + 1.2, Settle.cropOf(o, k), [!op || k === 0, !op || k === o.n - 1, 1, 1]); }
-      } }
+      }
+      if (inner) for (const f of Settle.farmsIn(ox, oz, x1, z1)) patch(makeXf(f.x, f.z, f.ang), -13, 13, -12, 12, 'dirt', [0, 0, 0, 0]); } // and the farms' yards
     { const gc = M.gravel.map((v, q) => v * 0.98 / M.noise[q]), grc = dc.map((v, q) => lerp(v, M.grass[q] * [1.02, 0.96, 0.78][q] / M.noise[q], 0.55)), st = inner ? 5 : 12; // each kind of way in its own width and colour (the coarse ring leaves out the lanes)
       for (const T of this.tracks) { const kind = q => T.cls ? T.cls[q] : T.lane ? WAY.lane : WAY.track, idx = []; for (let q = 0; q < T.length; q += st) idx.push(q); if (idx[idx.length - 1] !== T.length - 1) idx.push(T.length - 1);
         let pts = [T[idx[0]]], k0 = kind(idx[Math.min(1, idx.length - 1)]);
         const out = () => { if (pts.length > 1 && (inner || k0 === WAY.track || k0 === WAY.road)) strip(pts, () => (inner ? [4, 6, 3, 2.4] : [8, 11, 6, 6])[k0], [dc, gc, dc, grc][k0], inner ? 0.9 : 2.6); };
         for (let n = 1; n < idx.length; n++) { const k = kind(idx[n]); if (k !== k0) { out(); pts = [pts[pts.length - 1]]; k0 = k; } pts.push(T[idx[n]]); }
         out(); } }
+    const FP = yield* FarPlaces.build(ox, oz, x1, z1, hAt, inner); // the villages, farms and landmarks of this ring, standing on the ground it draws
+    for (const k in trees) trees[k] = trees[k].filter(t => !FP.spots.has(FarPlaces.spot(t[0], t[2])));
     yield;
-    const group = new THREE.Group(); group.add(groupMesh(g, inner ? E.mats.wFar : E.mats.wFarO, ox, oz)); if (r.i.length) group.add(groupMesh(r, inner ? E.mats.wFarR : E.mats.wFarRO, ox, oz));
+    const group = new THREE.Group(); for (const m of FP.meshes) group.add(m); yield; group.add(groupMesh(g, inner ? E.mats.wFar : E.mats.wFarO, ox, oz)); yield; if (r.i.length) group.add(groupMesh(r, inner ? E.mats.wFarR : E.mats.wFarRO, ox, oz)); yield;
+    FarPlaces.trees[inner ? 0 : 1].set(FP.trees);
     if (L.group) { this.area.scene.remove(L.group); L.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
     L.group = group; this.area.scene.add(group); L.at = [cx, cz];
     if (inner) { this.innerU.value.set(ox, oz, x1, z1); for (const k in trees) this.farTrees[k].set(trees[k]); } else this.outerU.value.set(ox, oz, x1, z1);
@@ -933,12 +931,13 @@ const Wild = {
 };
 // the trees standing for far woods: billboards turned on the graphics card, hidden over chunks that have their own
 class FarTrees {
-  constructor(area, tex, w, h) {
+  constructor(area, tex, w, h, { outer = false, grow = 0, built = false } = {}) { // (outer: those of the coarse ring, not drawn where the fine one lies; grow: how much larger they are drawn at the edge of sight, as the houses they stand by, and sunk by their trunks, too thin to show there; built: in the haze of those houses)
     this.area = area; this.geo = planeGeo(w, h); this.mat = spriteMat(tex); area.tintMats.push(this.mat);
-    this.mat.onBeforeCompile = sh => { sh.uniforms.wYaw = Wild.yawU; sh.uniforms.wMask = Wild.maskU; sh.uniforms.wMaskO = Wild.maskO;
-      sh.vertexShader = 'uniform float wYaw; uniform sampler2D wMask; uniform vec2 wMaskO;\n' + sh.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = vec3(position.x * cos(wYaw), position.y, -position.x * sin(wYaw));
-        { vec2 mc = floor(((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz + 352.0) / 176.0) - wMaskO; if (mc.x >= 0.0 && mc.y >= 0.0 && mc.x < 128.0 && mc.y < 128.0 && texture2D(wMask, (mc + 0.5) / 128.0).r > 0.5) transformed = vec3(0.0); }`); sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', FAR_FOG); };
-    this.mat.customProgramCacheKey = () => 'wildFarTree';
+    this.mat.onBeforeCompile = sh => { sh.uniforms.wYaw = Wild.yawU; sh.uniforms.wInner = Wild.innerU; sh.uniforms.wMask = Wild.maskU; sh.uniforms.wMaskO = Wild.maskO; sh.uniforms.wGrow = FarPlaces.growU;
+      sh.vertexShader = FAR_GROW + 'uniform float wYaw, wGrow; uniform sampler2D wMask; uniform vec2 wMaskO; uniform vec4 wInner;\n' + sh.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = vec3(position.x * cos(wYaw), position.y, -position.x * sin(wYaw));
+        { vec2 cw = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz, mc = floor((cw + 352.0) / 176.0) - wMaskO; if (mc.x >= 0.0 && mc.y >= 0.0 && mc.x < 128.0 && mc.y < 128.0 && texture2D(wMask, (mc + 0.5) / 128.0).r > 0.5) transformed = vec3(0.0);
+          ${outer ? 'if (cw.x > wInner.x && cw.y > wInner.y && cw.x < wInner.z && cw.y < wInner.w) transformed = vec3(0.0);' : ''} ${grow ? `float ds = distance(cw, cameraPosition.xz); transformed *= FAR_GROW(ds, ${grow.toFixed(2)}); transformed.y -= 4.2 * wGrow * smoothstep(430.0, 1300.0, ds);` : ''} }`); if (built) sh.uniforms.wKeep = FarPlaces.keepU; sh.fragmentShader = (built ? 'uniform vec2 wKeep;\n' : '') + sh.fragmentShader.replace('#include <fog_fragment>', built ? builtFog(true) : FAR_FOG); };
+    this.mat.customProgramCacheKey = () => 'wildFarTree' + outer + grow;
     this.mesh = null; this.cap = 0; this._m = new THREE.Matrix4();
   }
   set(list) {

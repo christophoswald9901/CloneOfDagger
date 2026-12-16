@@ -236,4 +236,4 @@ async def main():
         allf = [(n, f'{OUT}/s{seed}_{n}.png') for n in views if os.path.exists(f'{OUT}/s{seed}_{n}.png')] # every view taken so far, in order
         if allf: sheet(allf, f'{OUT}/sheet_{"t" if SET == "transition" else "x" if SET == "sites" else "town" if SET == "town" else "hall" if SET == "hall" else "b" if SET == "beyond" else "r" if SET == "regions" else "walk" if SET == "walk" else ""}s{seed}.jpg')
         print(seed, 'errors:', [e[:300] for e in c.errors()[:3]]); c.stop()
-asyncio.run(main())
+if __name__ == "__main__": asyncio.run(main())
