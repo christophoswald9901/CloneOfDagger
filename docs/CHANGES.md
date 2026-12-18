@@ -8,6 +8,9 @@ How to add an entry (every merge to main that changes the game adds one, before 
 - Under it, one or two lines in plain words about what a player sees or does differently, not how it was built.
 - `python3 build.py` reads this file and refuses one whose numbers don't count down by one to 1 or whose dates run backwards.
 
+## 27 · 2026-12-18
+Wayside crosses, shrines and wells no longer line the roads every couple of hundred metres: you pass one about every 600–700 m, as was meant.
+
 ## 26 · 2026-12-16
 Villages, hamlets, farms and windmills can be seen from much further off, over a kilometre where the land and the weather allow, so there is more ahead to walk towards. After dark their lit windows show from afar.
 

@@ -229,8 +229,9 @@ const SettleProto = {
       return flatAt(x, z, 7, 6);
     };
     for (const f of W.endFarms) { const k = cellOf(f.x, f.z), F = { x: f.x, z: f.z, ang: f.ang, end: true, owner: k >= 0 ? OWN[k] : -1 }; farms.push(F); farmHash.add(F, [f.x, f.z, f.x, f.z]); }
-    { const order = []; for (let k = 0; k < n; k++) if (USE[k] && OWN[k] >= 0) { const i = k % NI, j = (k - i) / NI, td = W.trackD(cx(i), cz(j)); order.push([_h2(i, j, 7350 + WSEED) - (td > 30 && td < 170 ? (close ? 0.75 : 0.45) : 0), k]); } // (those beside a way first: walking it, you pass them; where they stand close, nearly all of them) order.sort((a, b) => a[0] - b[0]);
-      let nf = 0; for (const [hv, k] of order) {
+    // (the sites in the order of the grid. A rule to try those beside a way first never ran, and was taken out on 2026-12-18: measured, it set
+    // more farms beside the ways but left a tenth fewer in all, as each keeps the others 270 m off)
+    { for (let k = 0; k < n; k++) { if (!USE[k] || OWN[k] < 0) continue;
         if (!home && World.due()) yield;
         const oi = OWN[k], o = owners[oi]; if (o.fcap === undefined) o.fcap = home ? cap[o.kind] : Math.round(cap[o.kind] * regionP(o.x, o.z, RP.farms));
         if ((cnt.get(oi) || 0) >= o.fcap || (AR[k] < 0.45 && PA[k] < 0.6)) continue;
