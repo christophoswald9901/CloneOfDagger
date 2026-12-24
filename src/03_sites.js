@@ -8,13 +8,14 @@
    ===================================================================== */
 
 // rc: wholly fixed within this radius; rb: wholly generated beyond it. road: from the site out to where the generated tracks take over
+// open: no walls or hedges beside its road within this of its middle (an open hill).
 // discR: found (it goes on the map) within this of its middle. stopR: a journey on which it was found stops once within this, in plain
 // sight of it (measured by siteStopD: from stopAt where what one comes to see is not the middle, in local metres like the road)
 const SITES = [
   { id: 'greywatch', name: 'Greywatch', kind: 'ruin', x: -2400, z: -2900, rc: 280, rb: 820, discR: 240, stopR: 90, bare: 110,
     blurb: 'the broken keep of Greywatch on its crag, abandoned since the Succession War',
     road: [[26, 26], [52, 50], [92, 82], [140, 112], [196, 140], [262, 168], [330, 202], [400, 246], [470, 300], [540, 360]] },
-  { id: 'stones', name: 'the Ninefold Stones', kind: 'stones', x: 3600, z: -5600, rc: 300, rb: 860, discR: 200, stopR: 40, bare: 260, // (on its hilltop: from further down the brow hides all but the stones' tops)
+  { id: 'stones', name: 'the Ninefold Stones', kind: 'stones', x: 3600, z: -5600, rc: 300, rb: 860, discR: 200, stopR: 60, bare: 260, open: 300, // (on its hilltop; a journey up its road stops on the causeway over the ditch, all nine stones ahead)
     blurb: 'a ring of nine standing stones on a bare hilltop, older than any kingdom of the Bay',
     road: [[-14, 18], [-40, 52], [-80, 92], [-130, 128], [-196, 160], [-270, 196], [-344, 240], [-420, 290], [-500, 344]] },
   { id: 'mirrormere', name: 'Mirrormere', kind: 'hamlet', x: -4600, z: -8200, rc: 560, rb: 1050, discR: 330, stopR: 110, stopAt: [205, 0], wl: 96, // (its middle is the lake's: the hamlet stands along the eastern shore)
@@ -67,12 +68,50 @@ function greywatchH(x, z) {
   h -= 10 * smoothstep(260, 560, r) * smoothstep(-0.1, 0.5, fbm(x / 300 + 4, z / 300, 2, 906)); // a hollow or two in the land round about
   return h;
 }
-// the Ninefold Stones: a broad bare dome with a level crown
-function stonesH(x, z) {
-  const S = SITES[1], dx = x - S.x, dz = z - S.z, r = Math.hypot(dx, dz) + 10 * fbm(x / 80, z / 80, 2, 911), H0 = 70;
-  const dome = Math.pow(Math.max(0, 1 - r / 330), 1.7), crown = 1 - smoothstep(18, 40, r); // concave flanks: the crown and its ring stand on the skyline from below
-  return H0 + 58 * dome + crown * 0.3 * (1 - dome) + (1 - crown) * (5 * fbm(x / 170, z / 170, 3, 912) + 1.6 * fbm(x / 40, z / 40, 2, 913));
+// the Ninefold Stones: a broad bare dome, its crown levelled for a henge: nine great stones in a ring (R from its middle), a ditch round them
+// and a bank outside the ditch (each: centre, inner and outer half-width, depth or height; the bank's outer flank long, running on into the
+// hill's own fall), broken by two causeways, one where the road comes in and one across from it. The dome keeps its place, its height and its
+// foot; its top is widened (crown: how far out it stays level), so that the bank stands on the brow with its crest a little above the ring's
+// floor: from within the ring it closes the skyline all round but at the causeways, and from below it marks the hilltop as made by hands, the
+// stones' heads standing over it. The king stone stands outside, on a shoulder of the hill beside the way in (king: how far out, how many degrees off
+// the way in, and the shoulder's height and reach), high enough that from within the ring most of it shows through the causeway. The home country
+// was planned on the hilltop as it was (LEGACY: a narrow crown, no henge, no shoulder), so its plan stays as it was
+const STONES = { R: 39, crown: 70, ditch: [57, 5, 6, 2.0], bank: [72, 7, 14, 3.4], king: [92, -7, 4.5, 16] };
+STONES.gate = Math.atan2(SITES[1].road[1][1] - SITES[1].z, SITES[1].road[1][0] - SITES[1].x); // (the way in: the bearing of the road where it crosses the ditch and bank)
+{ const a = STONES.gate + STONES.king[1] * Math.PI / 180; STONES.kingAt = [SITES[1].x + Math.cos(a) * STONES.king[0], SITES[1].z + Math.sin(a) * STONES.king[0]]; }
+function stonesHenge(dx, dz) {
+  const a = Math.atan2(dz, dx), rho = Math.hypot(dx, dz) * (1 + 0.006 * Math.sin(3 * a + 1) + 0.004 * Math.sin(5 * a + 2)); // (laid out by eye: not quite a circle)
+  if (rho < 45 || rho > 100) return 0;
+  const s = rho * Math.min(angDiff(a, STONES.gate), angDiff(a, STONES.gate + Math.PI)); // along the ring from the nearer causeway
+  const bump = (c, hi, ho) => { const t = (rho - c) / (rho < c ? hi : ho); return t * t < 1 ? (1 - t * t) * (1 - t * t) : 0; };
+  const [dc, di, dw, dd] = STONES.ditch, [bc, bi, bw, bh] = STONES.bank;
+  return bh * bump(bc, bi, bw) * smoothstep(10, 18, s) - dd * bump(dc, di, dw) * smoothstep(9, 16, s); // (the ditch silted to a hollow, steeper on its inner side, the bank weathered to a round ridge; both ends rounded off at a causeway wide enough for the road)
 }
+function stonesH(x, z) {
+  const S = SITES[1], dx = x - S.x, dz = z - S.z, rho = Math.hypot(dx, dz), wp = 10 * fbm(x / 80, z / 80, 2, 911), H0 = 70;
+  // (the old hilltop: its radius warped by wp. Now: level some way beyond the ring (to crown less b), a round brow, then the old flanks, a little
+  // steeper, down to the same foot. The ditch runs inside the brow and the bank along it)
+  const C = LEGACY ? 0 : STONES.crown, t = rho - C, b = 8, soft = t > b ? t : t < -b ? 0 : (t + b) * (t + b) / (4 * b), rr = !C ? rho + wp : soft * 330 / (330 - C) + wp * smoothstep(0, 30, soft);
+  const dome = Math.pow(Math.max(0, 1 - rr / 330), 1.7), crown = 1 - smoothstep(18, 40, rr); // concave flanks: the crown and its ring stand on the skyline from below
+  const h = H0 + 58 * dome + crown * 0.3 * (1 - dome) + (1 - crown) * (5 * fbm(x / 170, z / 170, 3, 912) + 1.6 * fbm(x / 40, z / 40, 2, 913));
+  const kd = C ? Math.hypot(x - STONES.kingAt[0], z - STONES.kingAt[1]) / STONES.king[3] : 1, knoll = kd < 1 ? STONES.king[2] * (1 - kd * kd) * (1 - kd * kd) : 0;
+  return C ? h + crown * 0.5 * fbm(x / 45, z / 45, 2, 914) + stonesHenge(dx, dz) + knoll : h;
+}
+// the henge's turf: a little paler along the bank's crest, deep green in the damp of the ditch (both shaded in over several metres, so the
+// ground's 4 m grid draws few teeth along them); browner where feet have gone round the ring from stone to stone, dark and rank at each
+// stone's foot (S.feet, laid by the build: x, z, reach); no rock shows on their slopes
+function stonesTint(x, z) { const S = SITES[1], dx = x - S.x, dz = z - S.z; if (LEGACY || Math.abs(dx) > 102 || Math.abs(dz) > 102) return null;
+  const e = stonesHenge(dx, dz), w = e > 0 ? smoothstep(0.3, 3.4, e) : smoothstep(0.2, 2.6, -e), m = !e ? [1, 1, 1] : e > 0 ? [lerp(1, 1.05, w), lerp(1, 1.05, w), lerp(1, 0.95, w)] : [lerp(1, 0.84, w), lerp(1, 0.95, w), lerp(1, 0.84, w)];
+  const tr = 0.08 * (1 - smoothstep(2, 7, Math.abs(Math.hypot(dx, dz) - STONES.R))); let fd = 0;
+  for (const [fx, fz, fr] of S.feet || []) { const d = Math.hypot(x - fx, z - fz); if (d < fr + 4) fd = Math.max(fd, 1 - smoothstep(fr, fr + 4, d)); }
+  return [m[0] * (1 - 0.4 * tr - 0.15 * fd), m[1] * (1 - tr - 0.08 * fd), m[2] * (1 - 1.4 * tr - 0.17 * fd)]; }
+function stonesTurf(x, z) { const S = SITES[1]; return Math.hypot(x - S.x, z - S.z) < 120; }
+function stonesOpen(x, z) { const S = SITES[1]; return Math.hypot(x - S.x, z - S.z) < S.open; }
+// noCut: no raw earth shows where its way is cut into the slope (turf to the wheel ruts); path: within this of its middle the way goes on as a
+// path worn in the turf, not a cart track
+Object.assign(SITES[1], { tint: stonesTint, noRock: stonesTurf, noCut: stonesOpen, path: 64 });
+// a hollow way comes up out of its cutting before it reaches a landmark's path (S.path): no groove through the causeway of a henge
+function siteWayFade(x, z) { for (const S of SITES) if (S.path) { const d = Math.hypot(x - S.x, z - S.z); if (d < S.path + 45) return smoothstep(S.path + 10, S.path + 45, d); } return 1; }
 // Mirrormere: a lake in a bowl of hills, open to the south-east where its outflow would run; the hamlet on a terrace on the east shore
 const MERE = { wl: 96 };
 function mereR(x, z) { const S = SITES[2], a = Math.atan2(z - S.z, x - S.x); return 128 + 30 * fbm(Math.cos(a) * 1.4 + 5, Math.sin(a) * 1.4, 2, 921); }
@@ -132,7 +171,7 @@ function siteHeath(S, x, z, h) {
   const r = Math.hypot(x - S.x, z - S.z), n = fbm(x / 90, z / 90, 2, 955);
   switch (S.id) {
     case 'greywatch': return 0.6 * smoothstep(0.0, 0.3, n) * (1 - smoothstep(60, 140, r));
-    case 'stones': return smoothstep(-0.15, 0.2, n) * (1 - smoothstep(30, 60, -r + 60)) * (1 - smoothstep(500, 700, r)) + 0.0;
+    case 'stones': return smoothstep(-0.15, 0.2, n) * smoothstep(96, 130, r) * (1 - smoothstep(500, 700, r)); // (the crown within the bank is grazed turf)
     case 'mirrormere': return 0.5 * smoothstep(0.05, 0.35, n) * smoothstep(300, 450, r);
     case 'kestrel': return 0.7 * smoothstep(-0.1, 0.25, n);
     case 'gullscar': return 0.55 * smoothstep(-0.05, 0.3, n) * smoothstep(30, 80, gullCoast(x) - z);
@@ -231,6 +270,32 @@ function roundTower(gb, area, cx, cz, y, r, h, rng, ruined, key = 'stone') {
   if (!ruined) gb.disc('flag', cx, y + h - 0.2, cz, r - 0.5, segs, 3);
   siteCol(area, cx, cz, 0, r * 0.9, r * 0.9, y - 2, y + h);
 }
+// a great stone: a slab swelling a little above its foot and tapering to its head, its edges bevelled, its head cut aslant. o: the middle of
+// its foot; U along its length, V across its breadth, W through its thickness (unit vectors); L long, b and t its half-breadth and
+// half-thickness at the foot. rings: [along, breadth, thickness] from foot to head (as fractions); cut: how much shorter it is at its -V edge
+// than at its +V edge (negative: the other way); lean: its head moved so far along V and W, the stone tilted whole; foot: close its foot too (a stone that lies);
+// tints: one for each band between two rings (the foot stained by the wet, the head paled by lichen), else gb.tint
+function greatStone(gb, key, o, U, V, W, L, b, t, { taper = 0.75, cut = 0.8, lean = [0, 0], rings = null, foot = false, bevel = 0.42, tints = null } = {}) {
+  const RS = rings || [[0, 1, 1], [0.42, 1.06, 1.05], [1, taper, Math.min(1, taper * 1.15)]], n = RS.length, t0 = gb.tint;
+  cut = Math.sign(cut) * Math.min(Math.abs(cut), (RS[n - 1][0] - RS[n - 2][0]) * L * 0.85); // (the slant never takes the head below the band under it)
+  const P = (l, v, w) => [o[0] + U[0] * l + V[0] * v + W[0] * w, o[1] + U[1] * l + V[1] * v + W[1] * w, o[2] + U[2] * l + V[2] * v + W[2] * w];
+  const ring = RS.map(([f, sb, st], k) => { const bb = b * sb, tt = t * st, c = Math.min(bb, tt) * bevel, ln = f; // (it leans whole, from its foot)
+    return [[-bb + c, -tt], [bb - c, -tt], [bb, -tt + c], [bb, tt - c], [bb - c, tt], [-bb + c, tt], [-bb, tt - c], [-bb, -tt + c]].map(([v, w]) =>
+      P(f * L - (k === n - 1 ? (cut > 0 ? cut * (bb - v) : -cut * (bb + v)) / (2 * bb) : 0), v + lean[0] * ln, w + lean[1] * ln)); });
+  const m = ring[0].length, dot = (p, ax) => p[0] * ax[0] + p[1] * ax[1] + p[2] * ax[2], uv = (p, ax) => [dot(p, ax) / 3, dot(p, U) / 3];
+  const cen = ring.map(R0 => R0.reduce((q, p) => [q[0] + p[0] / m, q[1] + p[1] / m, q[2] + p[2] / m], [0, 0, 0])); // (each band's faces turn out from its own middle: a stone may lean further than it is thick)
+  const VW = [V[0] + W[0], V[1] + W[1], V[2] + W[2]];
+  for (let k = 0; k < n - 1; k++) { if (tints) gb.tint = tints[Math.min(k, tints.length - 1)];
+    for (let e = 0; e < m; e++) { const a = ring[k][e], c = ring[k][(e + 1) % m], d = ring[k + 1][(e + 1) % m], f = ring[k + 1][e];
+      const ax = e % 2 ? VW : e % 4 ? W : V, h0 = [0, 1, 2].map(i => (a[i] + d[i] - cen[k][i] - cen[k + 1][i]) / 2), hu = dot(h0, U), hint = [h0[0] - U[0] * hu, h0[1] - U[1] * hu, h0[2] - U[2] * hu]; // (outward, square to its length; a bevel takes its texture across both)
+      gb.quad4(key, a, c, d, f, uv(a, ax), uv(c, ax), uv(d, ax), uv(f, ax), hint); } }
+  const cap = (R0, nrm) => { const c0 = cen[ring.indexOf(R0)];
+    for (let e = 0; e < m; e++) { const a = R0[e], c = R0[(e + 1) % m]; gb.tri(key, c0, a, c, [dot(c0, V) / 3, dot(c0, W) / 3], [dot(a, V) / 3, dot(a, W) / 3], [dot(c, V) / 3, dot(c, W) / 3], nrm); } };
+  cap(ring[n - 1], U); if (foot) cap(ring[0], [-U[0], -U[1], -U[2]]);
+  gb.tint = t0;
+}
+// the stones' own light: as the land's, but with less of its warm and cool, so the lit and the shaded faces read as one stone
+function stoneLight(p, n) { const d = Math.max(0, v3dot(n, TERRAIN_LIGHT)), k = 0.5 + 0.78 * d; return [k * lerp(0.93, 1.07, d), k * lerp(0.95, 1.0, d), k * lerp(1.0, 0.88, d)]; }
 const SITE_BUILD = {
   // the broken keep: a ring of curtain wall round the crown of the crag with a gate on the road side, a tall shell of a keep, fallen towers
   greywatch(gb, S, H, area) {
@@ -250,19 +315,46 @@ const SITE_BUILD = {
       for (let q = 0; q < 10; q++) boulder(gb, 'boulder', kx + rng.range(-hw + 1.5, hw - 1.5), H(kx, kz), kz + rng.range(-hw + 1.5, hw - 1.5), rng.range(0.4, 1.0), rng); }
     for (let q = 0; q < 26; q++) { const a = rng.range(0, 6.283), r = rng.range(36, 70), x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r; boulder(gb, 'boulder', x, H(x, z), z, rng.range(0.4, 1.4), rng); } // masonry tumbled down the slopes
   },
-  // nine stones in a ring on the crown of the hill, two of them fallen, a flat stone at the heart
+  // nine great stones in a ring on the levelled crown, inside the henge's ditch and bank: two of them fallen and one leaning, a flat stone at the
+  // heart, the king stone standing apart beyond the bank. The road comes in over the causeway and between two stones; marker stones stand
+  // beside it on the way up
   stones(gb, S, H, area) {
-    const rng = new RNG(7201); S.clear = [[S.x, S.z, 22]];
+    const rng = new RNG(7201), R = STONES.R, l0 = gb.light; S.ring = R; S.clear = [[S.x, S.z, 96]]; S.feet = []; gb.light = stoneLight;
+    const foot = (x, z, e) => Math.min(H(x - e, z - e), H(x + e, z - e), H(x - e, z + e), H(x + e, z + e), H(x, z)); // (the lowest ground under it: no edge hangs in the air)
+    const C = (r, g, b) => [r, g, b], STONE = C(1.1, 1.09, 1.05), WET = C(0.8, 0.82, 0.77), LICHEN = C(1.16, 1.2, 1.06);
+    // an uneven outline: it swells, narrows and tapers by its own measure, its head to one side
+    const shape = (taper) => [[0, 1, 1], [0.14, 1.03 + rng.range(-0.03, 0.04), 1.02], [rng.range(0.38, 0.55), rng.range(1.0, 1.12), rng.range(0.98, 1.1)],
+      [rng.range(0.72, 0.84), lerp(1, taper, 0.6) * rng.range(0.94, 1.08), rng.range(0.85, 1.0)], [1, taper, Math.min(1, taper * rng.range(1.05, 1.3))]];
+    // standing: on its foot at (x, z), its broad face across V (a unit vector on the ground), leaning its head so far along V and W
+    const stand = (x, z, V, L, b, t, opt = {}) => { const y = foot(x, z, b * 0.8) - 0.9, W = [V[2], 0, -V[0]], sh = rng.range(-0.05, 0.05); // (each stone a little warmer or cooler than the next)
+      gb.tint = opt.tint || [STONE[0] * (1 + sh), STONE[1] * (1 + sh * 0.6), STONE[2] * (1 - sh * 0.4)]; greatStone(gb, 'boulder', [x, y, z], [0, 1, 0], V, W, L + 0.9, b, t, { tints: [WET, gb.tint, gb.tint, opt.top || LICHEN], ...opt }); gb.tint = null;
+      siteCol(area, x, z, Math.atan2(-V[2], V[0]), b, t, y - 1, y + L + 0.9); S.feet.push([x, z, b * 1.1]); };
+    // lying: along U (on the ground) from its foot at (x, z), its foot end sunk into the turf, rolled a little on its side, and broken where it
+    // struck (pieces: [from, long, turned, rolled] along its length, in line with gaps between)
+    const lie = (x, z, U, L, b, t, pieces = [[0, 1, 0, 0]]) => { gb.tint = C(1.05, 1.05, 1.0); t *= 1.35;
+      for (const [s0, f, turn, roll] of pieces) { const l = L * f, c = Math.cos(turn), sn = Math.sin(turn), Uk = [U[0] * c - U[2] * sn, 0, U[0] * sn + U[2] * c];
+        const px = x + U[0] * s0 * L, pz = z + U[2] * s0 * L, cx = px + Uk[0] * l / 2, cz = pz + Uk[2] * l / 2, y = foot(cx, cz, Math.min(l, 3) * 0.4) + t * 0.5;
+        const V0 = [-Uk[2], 0, Uk[0]], cr = Math.cos(roll), sr = Math.sin(roll), V = [V0[0] * cr, sr, V0[2] * cr], up = [-V0[0] * sr, cr, -V0[2] * sr], Ut = v3norm([Uk[0], 0.07, Uk[2]]);
+        greatStone(gb, 'boulder', [px - Ut[0] * 0.4, y - 0.35, pz - Ut[2] * 0.4], Ut, V, up, l, b, t, { rings: shape(rng.range(0.7, 0.9)), cut: rng.range(-0.8, 0.8), foot: true, bevel: 0.5 });
+        siteCol(area, cx, cz, Math.atan2(Uk[0], Uk[2]), b, l / 2, y - t - 1, y + t * 0.9); S.feet.push([cx, cz, Math.max(b, l * 0.45)]); }
+      gb.tint = null; };
     for (let k = 0; k < 9; k++) {
-      const a = k / 9 * Math.PI * 2 + 0.3, r = 13 + rng.range(-0.6, 0.6), x = S.x + Math.cos(a) * r, z = S.z + Math.sin(a) * r, y = H(x, z) - 0.6, ang = a + Math.PI / 2 + rng.range(-0.2, 0.2);
-      if (k === 3 || k === 7) { gb.setXf(x, z, ang + 1.3, y + 0.2); gb.box(-0.55, 0, -1.6, 0.55, 0.85, 1.6, 'rock', 2, 2); gb.xf = null; siteCol(area, x, z, ang + 1.3, 0.55, 1.6, y - 1, y + 1.05); continue; } // fallen
-      const h = rng.range(5.6, 7.2), w = rng.range(0.9, 1.2);
-      gb.tint = [1.5, 1.48, 1.4]; gb.setXf(x, z, ang, y); gb.box(-w, 0, -0.32, w, h, 0.32, 'rock', 2, 2); gb.box(-w * 0.7, h, -0.25, w * 0.6, h + 0.35, 0.25, 'rock', 2, 2); gb.xf = null; gb.tint = null; siteCol(area, x, z, ang, w, 0.35, y - 1, y + h + 0.35);
+      const a = STONES.gate + (k + 0.5) / 9 * 2 * Math.PI + rng.range(-0.07, 0.07), r = R + rng.range(-1.2, 1.2), x = S.x + Math.cos(a) * r, z = S.z + Math.sin(a) * r;
+      const blade = rng.chance(0.25), L = rng.range(9.5, 12.5), b = blade ? rng.range(1.35, 1.6) : rng.range(1.7, 2.2), t = rng.range(0.62, 0.8), tw = a + rng.range(-0.14, 0.14), V = [-Math.sin(tw), 0, Math.cos(tw)];
+      const cut = rng.range(1.2, 3.2) * (rng.chance(0.5) ? 1 : -1), taper = rng.range(0.52, 0.72);
+      if (k === 2) { const fa = a + 0.7; lie(x, z, [Math.cos(fa), 0, Math.sin(fa)], L, b, t, [[0, 1, 0, 0.16]]); continue; } // fallen outward
+      if (k === 6) { const fa = a - 0.5; lie(x, z, [Math.cos(fa), 0, Math.sin(fa)], L, b, t, [[0, 0.5, 0, -0.1], [0.54, 0.28, 0.05, 0.2], [0.86, 0.14, -0.09, 0.42]]); continue; } // fallen and broken in three, in line
+      stand(x, z, V, L, b, t, { rings: shape(taper), cut, lean: k === 7 ? [0.3, 2.4] : [rng.range(-0.4, 0.4), rng.range(0.25, 0.6) * (rng.chance(0.5) ? 1 : -1)] }); // (one leans out, some 12°, ready to fall)
     }
-    { const kx = S.x + 30, kz = S.z + 22, y = H(kx, kz) - 0.8; gb.tint = [1.3, 1.28, 1.2]; gb.setXf(kx, kz, 0.6, y); gb.box(-1.5, 0, -0.7, 1.5, 10, 0.7, 'rock', 2, 2); gb.box(-1.1, 10, -0.5, 1.0, 10.6, 0.5, 'rock', 2, 2); gb.xf = null; gb.tint = null; siteCol(area, kx, kz, 0.6, 1.5, 0.7, y - 1, y + 10.6); } // the king stone, standing apart
-    for (const q of [3, 6]) { const [mx, mz] = S.road[q], [nx, nz] = S.road[q + 1], l = Math.hypot(nx - mx, nz - mz), ox = -(nz - mz) / l * 4, oz = (nx - mx) / l * 4, y = H(mx + ox, mz + oz) - 0.5; gb.tint = [1.4, 1.38, 1.3]; gb.setXf(mx + ox, mz + oz, 0.3 * q, y); gb.box(-0.5, 0, -0.3, 0.5, 2.6, 0.3, 'rock', 2, 2); gb.xf = null; gb.tint = null; siteCol(area, mx + ox, mz + oz, 0.3 * q, 0.5, 0.3, y - 1, y + 2.6); } // marker stones beside the way up
-    { const y = H(S.x, S.z) - 0.3; gb.setXf(S.x, S.z, 0.4, y); gb.box(-1.3, 0, -0.75, 1.3, 0.85, 0.75, 'rock', 2, 2); gb.xf = null; siteCol(area, S.x, S.z, 0.4, 1.3, 0.75, y - 1, y + 0.85); }
-    // (the crown is kept clear: nothing to confuse with the stones)
+    { const y = foot(S.x, S.z, 2.5) - 0.05, U = [Math.cos(0.4), 0, Math.sin(0.4)], V = [-U[2], 0.08, U[0]]; gb.tint = C(1.02, 1.02, 0.97);
+      greatStone(gb, 'boulder', [S.x - U[0] * 2.9, y, S.z - U[2] * 2.9], U, v3norm(V), v3norm([0.05, 1, -0.08]), 5.8, 1.75, 0.5, { rings: [[0, 0.8, 0.9], [0.3, 1.05, 1.1], [0.7, 1, 1], [1, 0.7, 0.8]], cut: 0.5, foot: true, bevel: 0.55 }); gb.tint = null;
+      siteCol(area, S.x, S.z, Math.atan2(U[0], U[2]), 1.75, 2.9, y - 1.5, y + 0.55); S.feet.push([S.x, S.z, 3]); } // the low flat stone at the heart, half sunk in the turf
+    { const a = STONES.gate + STONES.king[1] * Math.PI / 180, [x, z] = STONES.kingAt; S.king = [x, z];
+      stand(x, z, [-Math.sin(a + 0.25), 0, Math.cos(a + 0.25)], 15.5, 2.3, 1.0, { rings: [[0, 1, 1], [0.14, 1.04, 1.02], [0.45, 1.1, 1.06], [0.8, 0.86, 0.94], [1, 0.42, 0.72]], cut: 3.8, lean: [-0.5, -1.4],
+        tint: C(0.78, 0.81, 0.88), top: C(0.84, 0.9, 0.86) }); } // the king stone: beyond the bank beside the way in, on its shoulder of the hill, framed by the causeway seen from the heart; darker than the rest, its head hooked and leaning towards the ring. From below it stands on the skyline when the ring cannot be seen
+    // the way up: marker stones beside it, on the verge
+    for (const q of [3, 6]) { const [mx, mz] = S.road[q], [nx, nz] = S.road[q + 1], l = Math.hypot(nx - mx, nz - mz), ox = -(nz - mz) / l * 8, oz = (nx - mx) / l * 8; stand(mx + ox, mz + oz, [(nx - mx) / l, 0, (nz - mz) / l], 3.0, 0.62, 0.42, { rings: shape(0.75), cut: 0.4 }); }
+    gb.light = l0; // (the crown is kept clear: nothing to confuse with the stones)
   },
   // the hamlet: cottages along a lane from the jetty, a chapel, gardens; a jetty out over the water
   mirrormere(gb, S, H, area) {
