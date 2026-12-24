@@ -58,7 +58,7 @@ const POI = {
       for (let q = 6; q < t.length - 6; q += 4) {
         if (!home && q % 80 === 6 && World.due()) yield;
         const [px, pz] = t[q]; run += Math.hypot(px - t[q - 4][0], pz - t[q - 4][1]);
-        if (this.near(px, pz, 150).some(o => o.K === K && o.kind !== 'hamlet' && o.kind !== 'village')) { run = 0; continue; } // (the country's own: its plan must not hang on which neighbour was planned first) if (run < 450) continue;
+        if (this.near(px, pz, 150).some(o => o.K === K && o.kind !== 'hamlet' && o.kind !== 'village')) { run = 0; continue; } if (run < 450) continue; // (the country's own: its plan must not hang on which neighbour was planned first; the 450 m rule sat in this comment from 2026-12-08 to 2026-12-18, so they stood every 170 m or so)
         if (!home && (px < K.x0 || px >= K.x1 || pz < K.z0 || pz >= K.z1)) continue;
         const a = t[q - 4], b = t[q + 4], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l, u = _h2(Math.round(px), Math.round(pz), 6040 + WSEED), sd = u < 0.5 ? 1 : -1;
         let done = null;
