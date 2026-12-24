@@ -239,11 +239,19 @@ function regradeHome() {
   W.tracks.forEach((T, ti) => {
     const H = W.trackH[ti], L = T.length; if (!H || L < 2) return; const m = Math.ceil((L - 1) / ST) + 1, D = new Float32Array(m); let any = false;
     for (let k = 0; k < m; k++) { const [x, z] = T[Math.min(L - 1, k * ST)]; if (!may(x, z)) continue; const d = terrainRaw(x, z) - homePlan(() => terrainRaw(x, z)); if (Math.abs(d) > 0.05) { D[k] = d; any = true; } }
-    if (!any) return;
-    let dl = new Float32Array(L); for (let q = 0; q < L; q++) { const f = q / ST, k = Math.min(m - 2, Math.floor(f)); dl[q] = lerp(D[k], D[k + 1], clamp(f - k, 0, 1)); }
+    // and the Ninefold Stones' hilltop, widened for its henge after the plan was made (src/03_sites.js): there the land changes over tens of metres,
+    // so a way takes its grade from the ground as it lies at every point, only a little smoothed, easing back to its old grade towards the hill's foot
+    const SN = SITES[1]; let fine = null;
+    for (let q = 0; q < L; q++) { const [x, z] = T[q], r = Math.hypot(x - SN.x, z - SN.z); if (r > 330) continue; const h = terrainRaw(x, z); if (Math.abs(h - homePlan(() => terrainRaw(x, z))) < 0.05) continue;
+      if (!fine) fine = new Float32Array(L).fill(NaN); fine[q] = h; }
+    if (fine) { let g = fine.map((h, q) => h === h ? h : H[q]); for (let it = 0; it < 2; it++) { const o = new Float32Array(L); for (let q = 0; q < L; q++) { let a = 0; for (let k = -2; k <= 2; k++) a += g[clamp(q + k, 0, L - 1)]; o[q] = a / 5; } g = o; }
+      fine = fine.map((h, q) => h === h ? (g[q] - H[q]) * (1 - smoothstep(240, 330, Math.hypot(T[q][0] - SN.x, T[q][1] - SN.z))) : 0); }
+    if (!any && !fine) return;
+    let dl = new Float32Array(L); if (any) for (let q = 0; q < L; q++) { const f = q / ST, k = Math.min(m - 2, Math.floor(f)); dl[q] = lerp(D[k], D[k + 1], clamp(f - k, 0, 1)); }
     for (let it = 0; it < 4; it++) { const o = new Float32Array(L); for (let q = 0; q < L; q++) { let a = 0; for (let k = -6; k <= 6; k++) a += dl[clamp(q + k, 0, L - 1)]; o[q] = a / 13; } dl = o; }
     for (const b of W.bridges) if (b.ti === ti) for (let q = 0; q < L; q++) { const d = Math.abs(q - b.q) * 3; if (d < b.half + 12) dl[q] *= smoothstep(b.half, b.half + 12, d); }
     if (T.fixedN) for (let q = 0; q < L; q++) dl[q] *= smoothstep(T.fixedN - 1, T.fixedN + 20, q);
+    if (fine) for (let q = 0; q < L; q++) dl[q] += fine[q];
     for (let q = 0; q < L; q++) { H[q] += dl[q]; most = Math.max(most, Math.abs(dl[q])); } n++;
   });
   W.regrade = { ways: n, most: +most.toFixed(1), ms: Math.round(performance.now() - t0) };
@@ -469,7 +477,7 @@ const Wild = {
   *genChunk(i, j) {
     const E = this.env, x0 = -TG.R + i * WC, z0 = -TG.R + j * WC, B = 3, S = WN + 1 + 2 * B, N1 = WN + 1;
     const c = { i, j, x0, z0, H: null, done: false, cols: [], fl: {} }; for (const k in WILD_KINDS) c.fl[k] = [];
-    const earthS = SITES.find(S => S.earth && !siteOff(S, x0 + WC / 2, z0 + WC / 2, S.rb + 200)) || null, turfS = SITES.find(S => S.noRock && !siteOff(S, x0 + WC / 2, z0 + WC / 2, S.rb + 200)) || null, sandS = SITES.find(S => S.sand && !siteOff(S, x0 + WC / 2, z0 + WC / 2, S.rb + 200)) || null, rockS = SITES.find(S => S.rock && !siteOff(S, x0 + WC / 2, z0 + WC / 2, S.rb + 200)) || null, mudS = SITES.find(S => S.mud && !siteOff(S, x0 + WC / 2, z0 + WC / 2, S.rb + 200)) || null;
+    const earthS = SITES.find(S => S.earth && !siteOff(S, x0 + WC / 2, z0 + WC / 2, S.rb + 200)) || null, turfS = SITES.find(S => S.noRock && !siteOff(S, x0 + WC / 2, z0 + WC / 2, S.rb + 200)) || null, cutS = SITES.find(S => S.noCut && !siteOff(S, x0 + WC / 2, z0 + WC / 2, S.rb + 200)) || null, sandS = SITES.find(S => S.sand && !siteOff(S, x0 + WC / 2, z0 + WC / 2, S.rb + 200)) || null, rockS = SITES.find(S => S.rock && !siteOff(S, x0 + WC / 2, z0 + WC / 2, S.rb + 200)) || null, mudS = SITES.find(S => S.mud && !siteOff(S, x0 + WC / 2, z0 + WC / 2, S.rb + 200)) || null;
     const Hb = new Float32Array(S * S);
     for (let b = 0; b < S; b++) { for (let a = 0; a < S; a++) Hb[b * S + a] = terrainRaw(x0 + (a - B) * WCELL, z0 + (b - B) * WCELL); if (b % 6 === 5) yield; }
     // tracks cut into the slope: level across, their smoothed grade along, blending back into the ground over a few metres
@@ -479,7 +487,7 @@ const Wild = {
     const onBridge = (x, z, m = 0) => brs.some(b => { const dx = x - b.x, dz = z - b.z, al = dx * Math.sin(b.ang) + dz * Math.cos(b.ang), ac = -dx * Math.cos(b.ang) + dz * Math.sin(b.ang); return Math.abs(al) < b.half + m && Math.abs(ac) < 2.6 + m; });
     for (const [M, draw] of [[12, false], [3, true]]) this.tracks.forEach((T, ti) => { // the ground is levelled a little beyond the chunk; the strip is drawn only within it
       let run = []; const TH2 = T.h;
-      const kind = q => T.cls ? T.cls[q] : T.lane ? WAY.lane : WAY.track, sink = q => T.sink ? T.sink[q] : 0;
+      const kind = q => T.cls ? T.cls[q] : T.lane ? WAY.lane : WAY.track, sink = q => T.sink ? T.sink[q] * siteWayFade(T[q][0], T[q][1]) : 0;
       // drawn in stretches of one kind of way, broken at the bridges; the ground is levelled across its width (and let down in a hollow way)
       const flush = () => { if (run.length > 1) { if (draw) { let cur = null, ck = 0;
           const start = k => { cur = []; cur.qs = []; cur.T = T; ck = k; }, end = () => { if (cur && cur.length > 1) { cur.cls = ck; runs.push(cur); } cur = null; };
@@ -571,7 +579,7 @@ const Wild = {
         colR[k] = sh[0] * cav * rt * lerp(0.94, 1.85, snow); colR[k + 1] = sh[1] * cav * rt * lerp(0.97, 1.87, snow); colR[k + 2] = sh[2] * cav * rt * lerp(1.03, 1.95, snow); // grey stone out here
         const kb = (b + B) * S + a + B, q = wildRockiness(x, z, h, Math.hypot(gx, gz), apronAt(a, b)); qR[v] = smoothstep(0.3, 0.7, RK[kb]); qS[v] = best[kb] < 16 || RK[kb] === 0 && earthS && earthS.earth(x, z, 1) > 0 || turfS && turfS.noRock(x, z) ? 0 : q[1];
         if (rockS) qR[v] = Math.max(qR[v], rockS.rock(x, z, h)); // (a site's own bare rock)
-        qE[v] = (1 - smoothstep(3.5, 10, best[kb])) * smoothstep(0.22, 0.5, Math.hypot(gx, gz)); // the raw earth of a track's cutting
+        qE[v] = (cutS && cutS.noCut(x, z) ? 0 : 1 - smoothstep(3.5, 10, best[kb])) * smoothstep(0.22, 0.5, Math.hypot(gx, gz)); // the raw earth of a track's cutting (not where a landmark keeps its way turfed: S.noCut)
         if (earthS) qE[v] = Math.max(qE[v], earthS.earth(x, z, Math.hypot(gx, gz))); // (a site's own bare earth: the steep faces of a bank)
         if (sandS) qD[v] = sandS.sand(x, z); // (and its own bare sand: dunes)
         qF[v] = coastZ(x) - z < 220 && !(turfS && turfS.calm && turfS.calm(x, z)) ? smoothstep(220, 150, coastZ(x) - z) * smoothstep(SEA + 2.4 + 3.5 * Math.min(1, Math.hypot(gx, gz) * 1.5) + 0.8 * fbm(x / 25, z / 25, 1, 374), SEA + 0.4, h) : 0; // shingle and wrack along the foreshore
@@ -652,7 +660,12 @@ const Wild = {
     for (const R of this.rivers) if (R.end === 'pond') { const [px, pz] = R.P[R.P.length - 1], hw = 9 + R.w[R.w.length - 1] * 1.3 + 0.8; if (px < x0 || px >= x0 + WC || pz < z0 || pz >= z0 + WC) continue;
       const g = gb.grp('wStream'), y = R.wl[R.wl.length - 1], base = g.p.length / 3; g.p.push(px, y, pz); g.u.push(px / 6, pz / 6); g.c.push(0.78, 0.88, 0.9);
       for (let k = 0; k <= 20; k++) { const a = k / 20 * 6.283, qx = px + Math.cos(a) * hw, qz = pz + Math.sin(a) * hw; g.p.push(qx, y, qz); g.u.push(qx / 6, qz / 6); g.c.push(0.8, 0.9, 0.9); if (k) g.i.push(base, base + k + 1, base + k, base, base + k, base + k + 1); } }
-    for (const run of runs) { const sd = i * 31 + j + runs.indexOf(run);
+    for (let run of runs) { const sd = i * 31 + j + runs.indexOf(run);
+      const pS = SITES.find(S => S.path && run.some(p => Math.hypot(p[0] - S.x, p[1] - S.z) < S.path)); // (within a landmark's path radius the way goes on as a path worn in the turf: two faint ruts)
+      if (pS) { const inP = p => Math.hypot(p[0] - pS.x, p[1] - pS.z) < pS.path, pts = run.filter(inP), rest = run.filter(p => !inP(p)), cls = run.cls;
+        for (const o of [-0.62, 0.62]) { const rut = pts.map((p, q) => { const a = pts[Math.max(0, q - 1)], b = pts[Math.min(pts.length - 1, q + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [p[0] - (b[1] - a[1]) / l * o, p[1] + (b[0] - a[0]) / l * o]; });
+          drapeFeather(gb, 'rDirtF', rut, 0.35, 0.45, { seed: sd + (o > 0 ? 7 : 0), lift: 0.066 }); }
+        if (rest.length < 2) continue; run = Object.assign(rest, { cls }); }
       if (run.cls === WAY.road) { drapeStrip(gb, 'rGravel', run, 5.0, { lift: 0.072 }); drapeFeather(gb, 'rGravelF', run, 5.0, 0.55, { seed: sd }); continue; } // a high road: metalled with gravel, wide enough for two carts
       if (run.cls === WAY.lane) { drapeStrip(gb, 'rDirt', run, 2.5, { lift: 0.068 }); drapeFeather(gb, 'rDirtF', run, 2.5, 0.6, { seed: sd }); continue; } // a lane: narrower, grassier
       if (run.cls === WAY.green) { for (const o of [-0.68, 0.68]) { const rut = run.map((p, q) => { const a = run[Math.max(0, q - 1)], b = run[Math.min(run.length - 1, q + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [p[0] - (b[1] - a[1]) / l * o, p[1] + (b[0] - a[0]) / l * o]; });
@@ -734,7 +747,7 @@ const Wild = {
       if (blocks.some(f => circleObb(mx, mz, 6, f)) || HF.some(f => circleObb(mx, mz, 6, f)) || Math.max(Math.abs(mx), Math.abs(mz)) < TG.R + 30 || townCore(mx, mz) > 0 || POI.housesIn(mx - 20, mz - 20, mx + 20, mz + 20).length) continue; // not across a cottage's front
       if (hollow ? E.forestMask(mx, mz, this.heightAt(mx, mz)) > 0.4 : (cu < 0.35 || !near.some(f => circleObb(mx, mz, 16, f)))) continue; // only where fields border the way
       const L = Math.hypot(bx - ax, bz - az), ha = Math.atan2(bx - ax, bz - az), nx = (bz - az) / L, nz = -(bx - ax) / L, bk = regionW(mx, mz) ? RG_BOUND[regionPick(mx, mz, _h2(Math.round(mx / 40), Math.round(mz / 40), 595))] : null, wall = bk ? bk === 'wall' : this.heightAt(mx, mz) > 70;
-      if (bk === 'none' && !hollow) continue; // (the fen and the open downland: nothing stands beside the way)
+      if ((bk === 'none' && !hollow) || SITES.some(S => S.open && Math.hypot(mx - S.x, mz - S.z) < S.open)) continue; // (the fen and the open downland, and a landmark's open hill (S.open): nothing stands beside the way)
       for (const sd of [-1, 1]) {
         if (fbm(mx / 40 + sd * 3, mz / 40, 2, 364) < (hollow ? -0.2 : 0.25 - cu * 0.5)) continue; // with gaps and field gates
         const off = hollow ? 6.4 : [3.9, 4.7, 3.2, 3.2][run.cls], px = mx + nx * off * sd, pz = mz + nz * off * sd, y = this.heightAt(px, pz), hh = wall ? 0.95 : rng.range(1.2, 1.6);

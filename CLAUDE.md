@@ -29,16 +29,15 @@ The service only overwrites a page the session has read in full, which is why th
 
 The title screen shows "Version … · Loaded in … s · engine check … ms". On an iPad the engine check is about 35 ms. 150 ms or more means Safari is running the page with its code compiler off (about 20 times slower). In tests over plain http, editing the address and going there triggered it, and a reload or quitting Safari cleared it.
 
-## Visual work: critic loops
+## Visual work: one quick pass
 
-For generated visuals (terrain, flora, transitions), judge results with critic subagents rather than a single pass:
+We are mostly not aiming for high polish: getting things done quickly matters more (the user, 2026-12-22). So visual work gets one pass, not critic loops:
 
-- Each critic scores out of 10 (natural, believable, consistent with the "modern take on early 3D" art style) and gives ranked feedback.
-- Critics see at least 3 generations (seeds), from the ground and from the air. `tools/wild.py OUTDIR 0 1 2` makes the labelled contact sheets.
-- Fix the top-ranked items each round. Stop at a score of 8 or more, or at the round limit (5 for the wild, 3 for the hand-made → generated transition).
-- Report the score trajectory honestly, and also check viewpoints the user reported, not only the critic's.
+- Render a few views yourself, from the ground and from the air, on a seed or two (`tools/wild.py OUTDIR 0 1 2` makes labelled contact sheets), and any viewpoint the user reported.
+- Fix what is plainly wrong. Earlier work missed overlaps, trees on farms and invisible rivers or roads, so look for those.
+- Send the user the pictures and move on.
 
-Earlier single-pass work missed overlaps, trees on farms and invisible rivers/roads.
+Critic subagents (scoring out of 10, in rounds) are used only when the user asks for them for a particular piece. When they are, brief them with the user's own complaint first: critics have passed work the user rejected.
 
 ## Running the tools
 
