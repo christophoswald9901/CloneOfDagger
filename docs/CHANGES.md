@@ -8,7 +8,7 @@ How to add an entry (every merge to main that changes the game adds one, before 
 - Under it, one or two lines in plain words about what a player sees or does differently, not how it was built.
 - `python3 build.py` reads this file and refuses one whose numbers don't count down by one to 1 or whose dates run backwards.
 
-## 27 · 2026-12-22
+## 27 · 2026-12-24
 The Ninefold Stones are three times as wide: nine great stones, taller and heavier, inside a ditch and a bank round the hilltop, and a darker king stone standing alone on a shoulder of the hill beside the way up. A journey up their road now stops on the causeway, with the whole ring ahead.
 
 ## 26 · 2026-12-16
