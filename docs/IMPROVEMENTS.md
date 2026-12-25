@@ -6,9 +6,6 @@ Code references are as of the day an item was written down. Check them before bu
 
 ## Open
 
-### 1. Kestrel Tower makes no sense (2026-11-12)
-It reads as just a medium-sized tower in a valley. It needs a reason to be there and a form that shows it: it is meant to keep a high pass. Same trouble as item 16.
-
 ### 6. Pilgrim's Rise, the starting point, makes no sense (2026-11-12)
 A crag north-east of the city walls (`src/03_terrain.js`). Its name and lore may be the user's call; the names are stand-ins (`docs/SETTING.md`).
 
@@ -83,6 +80,11 @@ The user said on 2026-11-27 that these ideas go in the right direction.
 
 ## Done
 
+- **1. Kestrel Tower made sense of** (2026-11-12: "makes no sense", just a medium-sized tower in a valley; the plan approved by the user on 2026-12-24, built 2026-12-25): it stood in a level valley between two long ridges, where its road simply ended.
+    - Now the ridge runs across the road, with a narrow notch at the crest (`kestrelH`, `KES` in `src/03_sites.js`). A gatehouse with an open gate stands astride the road, joined by a wall to the tower and to the rock on both sides, with a guard house behind it. From the wall's ends a rib of rock climbs to either peak: one has to go some 250 m up the mountain to get round.
+    - The road goes on down the north side (`S.over`) to the nearest lane or track that lies further on. It is laid after everything else (`farRoads` in `src/03_wild.js`), like the roads over the borders, so nothing of either home plan moves for it, and it does not count in what kind of way the others are. Under `LEGACY` the ground is planned as it was.
+    - The road up keeps its planned line, so it climbs straight rather than winding: about 14 in 100 over the upper half, 18 at the steepest (it was 20). A winding road would mean moving it, which is the user's decision.
+    - `tools/kestrelshots.py` photographs the pass, `tools/kestrelwalk.py` walks it (touch and keys) and checks that the wall closes it.
 - **2. The Ninefold Stones made remarkable** (2026-11-12; the plan agreed with the user and built 2026-12-18 to 22, the ring and henge without an avenue at the user's choice): the user's note was "Make the stone circle bigger."
   - **The ring** is three times as wide, 78 m across (was 26 m), and still of nine stones. They are 9.5–12.5 m tall (were 5.6–7.6 m), 2.7–4.4 m broad and 1.2–1.6 m thick: rough slabs with bevelled edges that swell and taper, their heads cut aslant, each a little warmer or cooler than the next, dark and wet at the foot and lichened at the head (`greatStone` in `src/03_sites.js`, lit by `stoneLight`). Two have fallen outward, one of them broken in three pieces lying in line; one leans out some 12°. A low slab 5.8 m long lies half-sunk at the middle. The turf is worn along the stones' line and dark at their feet (`stonesTint`, from `S.feet`).
   - **A henge:** a ditch 57 m from the middle and a bank outside it at 72 m on the hill's brow, its crest about 2 m above the ring's floor, both broken by causeways where the road comes in and opposite (`STONES`, `stonesHenge`). There is no rock on them; the turf is paler on the bank and deep green in the ditch. To make room, the dome's crown is level out to 70 m; the dome keeps its place, its height and its foot.

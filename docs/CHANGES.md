@@ -8,6 +8,9 @@ How to add an entry (every merge to main that changes the game adds one, before 
 - Under it, one or two lines in plain words about what a player sees or does differently, not how it was built.
 - `python3 build.py` reads this file and refuses one whose numbers don't count down by one to 1 or whose dates run backwards.
 
+## 29 · 2026-12-25
+Kestrel Tower now keeps a real mountain pass. The road climbs to a narrow notch between two peaks and goes through an open gate under the tower, with a guard house beside it and a wall into the rock on both sides. It no longer ends there: it runs on down the far side to the villages beyond.
+
 ## 28 · 2026-12-24
 Wayside crosses, shrines and wells no longer line the roads every couple of hundred metres: you pass one about every 600–700 m, as was meant.
 
