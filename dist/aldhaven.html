@@ -2928,7 +2928,7 @@ const SettleProto = {
     const nearNodes = (x, z, r, f) => { for (let i = Math.floor((x - r) / HC); i <= Math.floor((x + r) / HC); i++) for (let j = Math.floor((z - r) / HC); j <= Math.floor((z + r) / HC); j++) { const l = hash.get(i * 100003 + j); if (l) for (const k of l) if (Math.hypot(X[k] - x, Z[k] - z) < r) f(k); } };
     // where the ways meet: each end of a way joins the nearest point of another
     const links = new Map(), junc = [], addL = (a, b) => { for (const [u, v] of [[a, b], [b, a]]) { let l = links.get(u); if (!l) links.set(u, l = []); l.push(v); } };
-    TT.forEach((T, ti) => { for (const q of [0, T.length - 1]) { const k = off[ti] + q; let bj = -1, bd = 40; nearNodes(X[k], Z[k], 40, j => { if (TI[j] === ti) return; const d = Math.hypot(X[j] - X[k], Z[j] - Z[k]); if (d < bd) { bd = d; bj = j; } }); if (bj >= 0) { addL(k, bj); junc.push([X[k], Z[k]]); } } });
+    TT.forEach((T, ti) => { for (const q of [0, T.length - 1]) { const k = off[ti] + q; let bj = -1, bd = 40; nearNodes(X[k], Z[k], 40, j => { if (TI[j] === ti || (TT[TI[j]].over && !T.over)) return; const d = Math.hypot(X[j] - X[k], Z[j] - Z[k]); if (d < bd) { bd = d; bj = j; } }); if (bj >= 0) { if (!T.over) addL(k, bj); junc.push([X[k], Z[k]]); } } }); // (a road laid over a pass after the plan (T.over) carries none of its trade)
     const walk = srcs => { const dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), hp = new _Heap(); for (const k of srcs) { dist[k] = 0; hp.push(0, k); }
       const relax = (k, j) => { const nd = dist[k] + Math.hypot(X[j] - X[k], Z[j] - Z[k]) + 0.01; if (nd < dist[j]) { dist[j] = nd; prev[j] = k; hp.push(nd, j); } };
       while (hp.size) { const k = hp.pop(); if (k > 0 && TI[k - 1] === TI[k]) relax(k, k - 1); if (k < N - 1 && TI[k + 1] === TI[k]) relax(k, k + 1); const l = links.get(k); if (l) for (const j of l) relax(k, j); }
@@ -3055,7 +3055,7 @@ const Settle = {
   plan() { const K = World.home, S = K.settle = makeSettle(K); homePlan(() => { const g = S.planGen(); while (!g.next().done); });
 },
   // the home country's roads out through the passes, and the kinds of way (after the places are planned, so they are where they always were)
-  finishHome() { const K = World.home, o = World.only; World.only = K; try { K.ways.homePasses(); K.settle.classifyWays(); } finally { World.only = o; } },
+  finishHome() { const K = World.home, o = World.only; World.only = K; try { K.ways.homePasses(); K.ways.farRoads(); K.settle.classifyWays(); } finally { World.only = o; } },
   of(x, z) { const K = World.only || World.at(x, z); return K && K.settle && K.settle.ready ? K.settle : null; },
   each(x0, z0, x1, z1, m, f) { if (World.only) { const S = World.only.settle; if (S && S.blockHash) f(S); return; } for (const K of World.inBox(x0, z0, x1, z1, m)) if (K.settle && K.settle.ready) f(K.settle); },
   get list() { return World.only ? (World.only.settle ? World.only.settle.list : []) : World.all('places'); },
@@ -3081,6 +3081,8 @@ const Settle = {
 
 // rc: wholly fixed within this radius; rb: wholly generated beyond it. road: from the site out to where the generated tracks take over
 // open: no walls or hedges beside its road within this of its middle (an open hill).
+// over: a second road from the same start, on over the pass and down its far side to the nearest way there. It is laid once everything else is planned
+// (WaysProto.farRoads), so nothing of the plan moves for it. flush: within this of its middle no way is worn down into a hollow (thin soil on rock)
 // discR: found (it goes on the map) within this of its middle. stopR: a journey on which it was found stops once within this, in plain
 // sight of it (measured by siteStopD: from stopAt where what one comes to see is not the middle, in local metres like the road)
 const SITES = [
@@ -3093,14 +3095,15 @@ const SITES = [
   { id: 'mirrormere', name: 'Mirrormere', kind: 'hamlet', x: -4600, z: -8200, rc: 560, rb: 1050, discR: 330, stopR: 110, stopAt: [205, 0], wl: 96, // (its middle is the lake's: the hamlet stands along the eastern shore)
     blurb: 'a fishing hamlet on the shore of a still mountain lake',
     road: [[280, 0], [318, 22], [350, 58], [372, 104], [396, 158], [430, 214], [474, 268], [530, 322], [596, 372], [670, 420]] },
-  { id: 'kestrel', name: 'Kestrel Tower', kind: 'tower', x: 1400, z: -11800, rc: 420, rb: 1100, discR: 260, stopR: 80, stopAt: [-24, 6],
-    blurb: 'a lonely watchtower that keeps the high pass between two peaks',
+  { id: 'kestrel', name: 'Kestrel Tower', kind: 'tower', x: 1400, z: -11800, rc: 420, rb: 1100, discR: 260, stopR: 85, stopAt: [4, -9], bare: 430, open: 560, flush: 900, // (stopAt: its gate, across the road)
+    blurb: 'an old watchtower whose gate and wall close the high pass between two peaks',
+    over: [[14, 20], [9, 4.5], [4, -9], [-2.3, -28], [-9, -52], [-12, -90], [-4, -135], [12, -190], [26, -255], [24, -330], [6, -410], [-16, -490], [-24, -580], [-12, -670], [6, -760]],
     road: [[14, 20], [8, 70], [-6, 130], [-14, 200], [-6, 280], [12, 360], [24, 440], [20, 530], [4, 620], [-10, 720], [-4, 820]] },
   { id: 'gullscar', name: 'Gullscar Light', kind: 'light', x: 5400, z: 430, rc: 330, rb: 1100, discR: 260, stopR: 100, // (stopAt: the lighthouse, out on the point, below)
     blurb: 'the lighthouse on the Gullscar headland, which guides ships into the eastern bay',
     road: [[0, 130], [-10, 90], [-22, 50], [-40, 4], [-62, -50], [-80, -110], [-92, -180], [-96, -260], [-90, -340], [-70, -420]] },
 ];
-for (const S of SITES) { S.road = S.road.map(([x, z]) => [S.x + x, S.z + z]); if (S.stopAt) S.stopAt = [S.x + S.stopAt[0], S.z + S.stopAt[1]]; }
+for (const S of SITES) { S.road = S.road.map(([x, z]) => [S.x + x, S.z + z]); if (S.stopAt) S.stopAt = [S.x + S.stopAt[0], S.z + S.stopAt[1]]; if (S.over) S.over = S.over.map(([x, z]) => [S.x + x, S.z + z]); }
 
 // the distance to a site's centre, warped so its edge is not a circle (fixed noise: the same in every world)
 // a site laid along a line (S.box: its bounds, S.dist: its own distance) is told apart from the round ones
@@ -3183,7 +3186,7 @@ function stonesOpen(x, z) { const S = SITES[1]; return Math.hypot(x - S.x, z - S
 // path worn in the turf, not a cart track
 Object.assign(SITES[1], { tint: stonesTint, noRock: stonesTurf, noCut: stonesOpen, path: 64 });
 // a hollow way comes up out of its cutting before it reaches a landmark's path (S.path): no groove through the causeway of a henge
-function siteWayFade(x, z) { for (const S of SITES) if (S.path) { const d = Math.hypot(x - S.x, z - S.z); if (d < S.path + 45) return smoothstep(S.path + 10, S.path + 45, d); } return 1; }
+function siteWayFade(x, z) { for (const S of SITES) if (S.path || S.flush) { const d = Math.hypot(x - S.x, z - S.z); const r = S.path || S.flush; if (d < r + 45) return smoothstep(r + 10, r + 45, d); } return 1; }
 // Mirrormere: a lake in a bowl of hills, open to the south-east where its outflow would run; the hamlet on a terrace on the east shore
 const MERE = { wl: 96 };
 function mereR(x, z) { const S = SITES[2], a = Math.atan2(z - S.z, x - S.x); return 128 + 30 * fbm(Math.cos(a) * 1.4 + 5, Math.sin(a) * 1.4, 2, 921); }
@@ -3197,16 +3200,48 @@ function mirrormereH(x, z) {
   const tx = Math.max(0, Math.abs(dx - 220) - 80), tz = Math.max(0, Math.abs(dz) - 75), td = Math.hypot(tx, tz);
   return lerp(h, WL + 3.2, 1 - smoothstep(0, 45, td));
 }
-// Kestrel Tower: a saddle between two peaks; the pass runs north and south, the tower stands at its crest
+// Kestrel Tower: a pass over a mountain. Its ridge runs east and west in two peaks, and the road climbs over it through the notch between them:
+// a steady climb from either side (some 14 in 100, a little steeper at the last), a short crest, and rock on both hands where the gate stands.
+// From the ends of the gate's wall a rib of rock runs on up the ridge to either peak, so that the gate is the way through.
+// The home country was planned on the ground as it was (LEGACY: a level valley between two long ridges), so its plan stays as it was
+const KES = { crest: 241, zc: -6, gate: [4, -9], ang: Math.atan2(5.5, 16.6), half: 12, tower: [-31.3, 5.4] }; // (from the site's middle; ang: the gate stands square to the road, its +z side to the south; half: the notch's floor to either side of the road; tower: its middle in the gate's own frame)
+// the middle of the notch follows the road: its x at each 10 m of z, smoothed
+KES.cx = (() => { const S = SITES[3], P = S.over.slice().reverse().concat(S.road.slice(1)).map(([x, z]) => [x - S.x, z - S.z]), raw = [], out = [];
+  for (let z = -1500; z <= 1500; z += 10) { let k = 1; while (k < P.length - 1 && P[k][1] < z) k++; const [ax, az] = P[k - 1], [bx, bz] = P[k]; raw.push(lerp(ax, bx, clamp((z - az) / (bz - az), 0, 1))); }
+  for (let q = 0; q < raw.length; q++) { let a = 0; for (let k = -1; k <= 1; k++) a += raw[clamp(q + k, 0, raw.length - 1)]; out.push(a / 3); } return out; })();
+function kesMid(dz) { const f = clamp((dz + 1500) / 10, 0, 299.99), i = Math.floor(f); return lerp(KES.cx[i], KES.cx[i + 1], f - i); }
+// the rock of the pass at a point (from the site's middle): how high it stands over the slope, and how bare it is (0..1): the sides of the notch
+// (a: how far from the road, F: the floor's half-width there) and the ribs up the ridge
+function kesRock(x, z, dx, dz, a, F) {
+  const v = a - F, s = Math.abs(dz - KES.zc); if (v <= 0 || a > 290) return [0, 0];
+  const n = fbm(x / 38, z / 38, 2, 935), side = 14 * Math.exp(-s * s / 4900) * (1 + 0.5 * n), k = smoothstep(0, 9, v);
+  const zr = KES.gate[1] - 0.331 * clamp(dx - KES.gate[0], -110, 110) + 14 * fbm(x / 60, 2.7, 2, 936) * smoothstep(30, 90, a), d = Math.abs(dz - zr);
+  const rib = 12 * (0.85 + 0.5 * n) * smoothstep(2, 12, v) * (1 - smoothstep(170, 285, a)), pr = 1 - smoothstep(3, 12, d);
+  return [side * k + rib * pr, Math.max(smoothstep(3.5, 8, side) * smoothstep(-1, 3, v) * (1 - smoothstep(9, 16, v)), smoothstep(3, 8, rib) * (1 - smoothstep(9, 15, d)))];
+}
+function kesFloor(dx, dz) { const s = Math.abs(dz - KES.zc), w = dx < kesMid(dz) ? 29 * smoothstep(-85, -45, dz) * (1 - smoothstep(38, 78, dz)) : 0; return KES.half + 40 * smoothstep(45, 420, s) + w; } // (wider on the west by the gate: the tower and its yard stand there)
 function kestrelH(x, z) {
+  const S = SITES[3], dx = x - S.x, dz = z - S.z; if (LEGACY) return kestrelH0(x, z);
+  const s = Math.abs(dz - KES.zc), c = kesMid(dz), a = Math.abs(dx - c), F = kesFloor(dx, dz) + 5 * fbm(x / 45, z / 45, 2, 933) * smoothstep(50, 120, s), v = Math.max(0, a - F);
+  const run = Math.sqrt(s * s + 900) - 30; let h = KES.crest - 0.135 * run + 0.035 * Math.max(0, run - 377) - 3 * smoothstep(0, 150, s); // the climb to the crest from either side
+  // the mountain: from the notch's floor up to a peak some 285 m to either side, and on outwards at less than half that height; steep to north and south
+  const zr = -0.331 * clamp(dx, -110, 110) + 70 * fbm(x / 260, 3.1, 2, 937) * smoothstep(60, 260, a), t = clamp(v / (285 - F), 0, 1), up = t * (1.2 - 0.2 * t) * lerp(1, 0.42, smoothstep(285, 640, a));
+  const M = Math.exp(-Math.pow((dz - zr) / 400, 2));
+  h += M * up * 196 * (0.7 + 0.45 * ridgedMF(x / 260, z / 260, 4, 931));
+  h += kesRock(x, z, dx, dz, a, F)[0];
+  h += 3 * smoothstep(17, 27, c - dx) * smoothstep(-60, -30, dz) * (1 - smoothstep(30, 60, dz)); // the shelf the tower stands on, over the road
+  return h + (3 * fbm(x / 50, z / 50, 2, 933) + 7 * fbm(x / 190, z / 190, 2, 932) * smoothstep(150, 500, s)) * smoothstep(8, 60, a + 0.12 * s);
+}
+function kestrelH0(x, z) {
   const S = SITES[3], dx = x - S.x, dz = z - S.z, H0 = 232;
   const pk = Math.exp(-Math.pow((Math.abs(dx) - 380) / 210, 2)), wall = smoothstep(60, 260, Math.abs(dx));
   let h = H0 + 200 * pk * (0.7 + 0.45 * ridgedMF(x / 260, z / 260, 4, 931)) + 70 * wall * (1 - pk) * (0.6 + 0.5 * fbm(x / 200, z / 200, 2, 932));
-  h -= 55 * smoothstep(90, 900, Math.abs(dz)) * (1 - 0.7 * pk); // the pass falls away to north and south
-  h += 7 * Math.exp(-((dx + 24) ** 2 + (dz - 6) ** 2) / (30 * 30)); // the knoll the tower stands on
-  h += 3 * fbm(x / 50, z / 50, 2, 933) - 2 * (1 - smoothstep(0, 40, Math.abs(dx + 4 * fbm(z / 90, 1.3, 2, 934)))); // the road worn a little into its floor
+  h -= 55 * smoothstep(90, 900, Math.abs(dz)) * (1 - 0.7 * pk);
+  h += 7 * Math.exp(-((dx + 24) ** 2 + (dz - 6) ** 2) / (30 * 30));
+  h += 3 * fbm(x / 50, z / 50, 2, 933) - 2 * (1 - smoothstep(0, 40, Math.abs(dx + 4 * fbm(z / 90, 1.3, 2, 934))));
   return h;
 }
+Object.assign(SITES[3], { rock: (x, z) => { const S = SITES[3], dx = x - S.x, dz = z - S.z; if (LEGACY || Math.abs(dx) > 300 || Math.abs(dz) > 200) return 0; return kesRock(x, z, dx, dz, Math.abs(dx - kesMid(dz)), kesFloor(dx, dz))[1]; } });
 // Gullscar: a headland of sheer cliffs pushing south into the bay; the coast itself is fixed for some way either side
 const GULL = { x: 5400 };
 function gullCoast(x) { return 360 + 240 * Math.exp(-Math.pow((x - GULL.x) / 190, 2)) + 14 * fbm(x / 70, 4.4, 2, 941) + 40 * fbm(x / 600, 2.2, 2, 942); }
@@ -3233,7 +3268,8 @@ function siteForest(S, x, z, h) {
     case 'greywatch': return smoothstep(0.0, 0.3, n + 0.15 * n2) * smoothstep(150, 240, r) * smoothstep(40, -160, dz + dx * 0.4); // an oakwood under the north cliffs
     case 'stones': return 0;
     case 'mirrormere': { const tr = Math.max(0, Math.abs(dx - 260) - 150), tz = Math.max(0, Math.abs(dz) - 130); return smoothstep(-0.05, 0.25, n + 0.2 * n2) * smoothstep(170, 260, r) * smoothstep(20, 80, Math.hypot(tr, tz)); } // pinewoods on the hills round the lake, the hamlet's fields kept clear
-    case 'kestrel': return smoothstep(0.1, 0.4, n) * (1 - smoothstep(250, 300, h)) * smoothstep(60, 140, Math.abs(dx));
+    case 'kestrel': return LEGACY ? smoothstep(0.1, 0.4, n) * (1 - smoothstep(250, 300, h)) * smoothstep(60, 140, Math.abs(dx)) // (woods on the lower slopes; the climb to the pass, and the pass, lie open)
+      : smoothstep(0.05, 0.35, n) * (1 - smoothstep(205, 235, h)) * smoothstep(35, 100, Math.abs(dx - kesMid(dz))) * smoothstep(170, 320, r);
     case 'gullscar': return 0;
   }
   return 0;
@@ -3457,15 +3493,68 @@ const SITE_BUILD = {
     for (let q = 0; q < 6; q++) { const a = rng.range(-1.6, 1.6), r = mereR(S.x + Math.cos(a) * 100, S.z + Math.sin(a) * 100) + rng.range(2, 6), x = S.x + Math.cos(a) * r, z = S.z + Math.sin(a) * r; boulder(gb, 'boulder', x, H(x, z), z, rng.range(0.4, 0.9), rng); }
     S.villagers = homes.map(([lx, lz, rot]) => { const [x, z] = xfP(makeXf(S.x + lx, S.z + lz, rot), 0, 6.5); return [x, z]; });
   },
-  // the watchtower at the crest of the pass, with a walled yard and a beacon on its roof
+  // the pass closed at its crest: a gatehouse astride the road, its gate standing open, a wall from it to the tower on the west and into the
+  // rock on both sides; the guard house and its yard behind the wall, on the south. All of it in the gate's own frame (+z: south, along the road)
   kestrel(gb, S, H, area) {
-    const rng = new RNG(7401), tx = S.x - 24, tz = S.z + 6; S.clear = [[tx, tz, 20]]; const y = Math.min(H(tx - 4, tz - 4), H(tx + 4, tz - 4), H(tx - 4, tz + 4), H(tx + 4, tz + 4)) - 0.4;
-    gb.setXf(tx, tz, Math.PI / 2, y); makeBuilding(area, gb, rng, { fp: { x0: -4, z0: -4, x1: 4, z1: 4 }, h: 25, style: 'stone', roof: 'flat', doorT: 0.5, found: 1.2, winRate: 0.35, chimney: 0 }); gb.xf = null;
-    this.glowAt(S, tx, y + 26.2, tz); gb.box(tx - 0.1, y + 25, tz - 0.1, tx + 0.1, y + 31, tz + 0.1, 'woodDark', 1, 1); S.flags = [[tx + 0.1, y + 30.2, tz, 0.4]];
-    // the yard wall, with a gate to the road
-    const yw = [[-12, -10], [12, -10], [12, 12], [-12, 12]].map(([a, b]) => [tx + a, tz + b]);
-    for (let k = 0; k < 4; k++) { const [ax, az] = yw[k], [bx, bz] = yw[(k + 1) % 4]; ruinWall(gb, area, H, ax, az, bx, bz, 2.2, 2.6, 0.8, 50 + k, new RNG(7410 + k), k === 1 ? 4 : -1); }
-    const hy = H(tx + 8, tz + 8); gb.setXf(tx + 7, tz + 7, 0, hy); makeBuilding(area, gb, rng, { fp: { x0: -3, z0: -2.5, x1: 3, z1: 2.5 }, stories: 1, style: 'stone', roof: 'gable', roofKey: 'roofSlate', doorT: 0.5, found: 0.6, chimney: 1 }); gb.xf = null;
+    const [gx, gz] = [S.x + KES.gate[0], S.z + KES.gate[1]], Y = H(gx, gz), f = makeXf(gx, gz, KES.ang, Y), rng = new RNG(7401), [tx, tz] = KES.tower; S.gate = [gx, gz];
+    const g = (x, z) => H(...xfP(f, x, z)) - Y, low = (x0, z0, x1, z1) => { let m = 1e9; for (let i = 0; i <= 2; i++) for (let j = 0; j <= 2; j++) m = Math.min(m, g(lerp(x0, x1, i / 2), lerp(z0, z1, j / 2))); return m; }; // (the ground there, from the road's at the gate)
+    const col = (a, b, c, d, e, h) => addOCol(area, f, a, b, c, d, e, h), at = (x, z, r) => [...xfP(f, x, z), r]; S.clear = [at(0, 0, 30), at(-20, 5, 26), at(tx, tz, 24), at(-8, 16, 22), at(0, 32, 16), at(0, -32, 16)];
+    const OLD = [0.93, 0.92, 0.9], DARK = [0.42, 0.41, 0.42], QUOIN = [0.86, 0.83, 0.76]; gb.xf = f; gb.tint = OLD;
+    // a battlement along x or z: merlons on a low parapet
+    const battle = (x0, z0, x1, z1, y, h = 1.0) => { const al = x1 - x0 > z1 - z0, L = al ? x1 - x0 : z1 - z0, n = Math.max(1, Math.round((L - 1.1) / 2)), st = (L - 1.1) / n; gb.box(x0, y, z0, x1, y + 0.55, z1, 'stone', 3, 3);
+      for (let k = 0; k <= n; k++) { const o = k * st; al ? gb.box(x0 + o, y + 0.55, z0, x0 + o + 1.1, y + 0.55 + h, z1, 'stone', 3, 3) : gb.box(x0, y + 0.55, z0 + o, x1, y + 0.55 + h, z0 + o + 1.1, 'stone', 3, 3); } };
+    // dressed corner stones up a corner at (x, z): sx, sz point out of it
+    const quoins = (x, z, sx, sz, y0, y1) => { gb.tint = QUOIN; for (let y = y0, k = 0; y < y1 - 0.3; y += 0.6, k++) { const a = k % 2 ? 0.9 : 0.55, b = k % 2 ? 0.55 : 0.9; gb.box(Math.min(x + sx * 0.05, x - sx * a), y, Math.min(z + sz * 0.05, z - sz * b), Math.max(x + sx * 0.05, x - sx * a), Math.min(y1, y + 0.54), Math.max(z + sz * 0.05, z - sz * b), 'ashlar', 1.4, 1.4); } gb.tint = OLD; };
+    const slit = (x, y, z, nx, nz, w = 0.34, h = 1.3) => { gb.tint = [0.16, 0.15, 0.15]; gb.quad('stone', [x + nx * 0.04 - nz * w / 2, y, z + nz * 0.04 + nx * w / 2], [nz, 0, -nx], [0, 1, 0], w, h, 1, 1); gb.tint = QUOIN; gb.box(x - (nz ? w / 2 + 0.16 : 0.08), y + h, z - (nx ? w / 2 + 0.16 : 0.08), x + (nz ? w / 2 + 0.16 : 0.08), y + h + 0.2, z + (nx ? w / 2 + 0.16 : 0.08), 'ashlar', 1, 1); gb.tint = OLD; };
+
+    /* the gatehouse: 10.4 m wide, 8 m through; a round-arched way 4.4 m wide, a room over it under a slate roof */
+    const W = 5.2, D = 4, A = 2.2, V = 4.7, T = 8.6, B = low(-W, -D, W, D) - 1.6, sp = V - A;
+    for (const sg of [-1, 1]) { const x0 = sg > 0 ? A : -W, x1 = sg > 0 ? W : -A; gb.box(x0, B, -D, x1, T, D, { side: 'stone', top: null }, 3, 3); col(x0, -D, x1, D, B, T + 1.5); }
+    gb.box(-A, V, -D, A, T, D, { side: 'stone', top: null }, 3, 3, { skip: 'ew' }); col(-A, -D, A, D, V, T + 1.5);
+    { const n = 10, P = (k, r) => { const a = Math.PI * k / n; return [-Math.cos(a) * r, sp + Math.sin(a) * r]; };
+      for (let k = 0; k < n; k++) { const [ax, ay] = P(k, A), [bx, by] = P(k + 1, A), am = Math.PI * (k + 0.5) / n; gb.tint = DARK;
+        gb.quad4('stone', [ax, ay, -D], [bx, by, -D], [bx, by, D], [ax, ay, D], [k * 0.3, 0], [(k + 1) * 0.3, 0], [(k + 1) * 0.3, 2.7], [k * 0.3, 2.7], [Math.cos(am), -Math.sin(am), 0]); // the vault
+        for (const sg of [-1, 1]) { const zf = sg * D; gb.tint = OLD; gb.quad4('stone', [ax, ay, zf], [bx, by, zf], [bx, V + 0.01, zf], [ax, V + 0.01, zf], [ax / 3, ay / 3], [bx / 3, by / 3], [bx / 3, V / 3], [ax / 3, V / 3], [0, 0, sg]); } }
+      for (let k = 0; k < 11; k++) for (const sg of [-1, 1]) { const a0 = Math.PI * k / 11, a1 = Math.PI * (k + 1) / 11, r1 = A + (k % 2 ? 0.5 : 0.72), zf = sg * (D + 0.05), q = (a, r) => [-Math.cos(a) * r, sp + Math.sin(a) * r, zf]; gb.tint = k % 2 ? [0.76, 0.73, 0.67] : QUOIN; gb.quad4('ashlar', q(a0, A), q(a1, A), q(a1, r1), q(a0, r1), [0, 0], [0.5, 0], [0.5, 0.4], [0, 0.4], [0, 0, sg]); } // the ring of dressed stones round either arch
+      gb.tint = DARK; for (const sg of [-1, 1]) gb.quad('stone', [sg * (A - 0.01), B, sg > 0 ? -D : D], [0, 0, sg], [0, 1, 0], 2 * D, sp - B, 3, 3); } // the passage's sides, in its shade
+    for (const sg of [-1, 1]) for (const sz of [-1, 1]) { quoins(sg * W, sz * D, sg, sz, B + 0.8, T); quoins(sg * A, sz * D, -sg, sz, B + 0.8, sp); }
+    for (const sg of [-1, 1]) { gb.tint = null; const x = sg * (A - 0.02), x2 = sg * (A - 0.2); gb.box(Math.min(x, x2), -0.25, 0.6, Math.max(x, x2), sp + 0.5, 2.75, 'woodDark', 1, 1); for (const y of [0.35, 1.9]) gb.box(Math.min(x, x2 - sg * 0.04), y, 0.6, Math.max(x, x2 - sg * 0.04), y + 0.14, 2.75, 'iron', 1, 1); col(Math.min(x, x2), 0.6, Math.max(x, x2), 2.75, -1, sp + 0.5); } // the gate's two leaves, folded back against the walls
+    for (let x = -1.8; x <= 1.81; x += 0.6) { const top = sp + Math.sqrt(A * A - x * x); gb.box(x - 0.06, V - 1.25, -2.66, x + 0.06, top, -2.54, 'iron', 1, 1); } for (const y of [V - 1.0, V - 0.45]) { const w = Math.sqrt(Math.max(0.1, A * A - (y - sp) ** 2)); gb.box(-w, y, -2.67, w, y + 0.12, -2.53, 'iron', 1, 1); } // the portcullis, drawn up
+    gb.tint = OLD; for (const sg of [-1, 1]) { slit(sg * 3.7, 2.2, -D, 0, -1); for (const x of [-2.4, 2.4]) slit(x, V + 1.6, sg * D, 0, sg, 0.5, 1.0); }
+    gb.box(-W - 0.2, T - 0.3, -D - 0.2, W + 0.2, T, D + 0.2, 'stone', 3, 3, { skip: 't' }); gb.box(-W - 0.2, T - 0.05, -D - 0.2, W + 0.2, T, D + 0.2, 'stone', 3, 3); // (a string course, and the floor of the walk)
+    battle(-W - 0.2, -D - 0.2, W + 0.2, -D + 0.3, T); battle(-W - 0.2, D - 0.3, W + 0.2, D + 0.2, T); battle(-W - 0.2, -D + 0.3, -W + 0.3, D - 0.3, T); battle(W - 0.3, -D + 0.3, W + 0.2, D - 0.3, T);
+    gb.box(-3.6, T, -2.5, 3.6, T + 1.5, 2.5, 'stone', 3, 3); gb.tint = null; hipRoof(gb, 'roofSlate', -3.6, -2.5, 3.6, 2.5, T + 1.5, 2.6, 0.3); // the roof of the gate's room, behind the battlements
+
+    /* the wall: from the gatehouse to the tower, from the tower into the rock, and from the gatehouse into the rock on the other side */
+    const TW = 5.6, wall = (xa, xb, z0, z1, base) => { const n = Math.max(1, Math.round((xb - xa) / 3)), st = (xb - xa) / n; 
+      for (let k = 0; k < n; k++) { const x0 = xa + k * st, x1 = x0 + st, gm = g((x0 + x1) / 2, (z0 + z1) / 2), top = clamp(Math.round((gm + 4.6) / 1.2) * 1.2, base, base + 1.2), b = low(x0, z0, x1, z1) - 1.6; if (b + 1.6 > top - 1.5) continue; gb.tint = OLD; // (it ends where it runs into the rock)
+        gb.box(x0 - 0.02, b, z0, x1 + 0.02, top, z1, 'stone', 3, 3); gb.box(x0, top, z0 - 0.12, x1, top + 0.55, z0 + 0.45, 'stone', 3, 3); gb.box(x0 + st * 0.22, top + 0.55, z0 - 0.12, x0 + st * 0.78, top + 1.5, z0 + 0.45, 'stone', 3, 3); col(x0 - 0.05, z0, x1 + 0.05, z1, b, top + 1.5); } };
+    wall(tx + TW, -W, 0.1, 2.0, 6.2); wall(-46, tx - TW, 0.6, 2.4, 6.2); wall(W, 20, -0.6, 1.2, 6.2);
+
+    /* the tower: four storeys of old masonry on a battered foot, a battlement carried out on corbels, a slate cap-house, the beacon */
+    { const y0 = low(tx - TW, tz - TW, tx + TW, tz + TW), yb = y0 - 1.8, top = 25; gb.tint = OLD;
+      gb.box(tx - TW, yb, tz - TW, tx + TW, top, tz + TW, 'stone', 3.2, 3.2); col(tx - TW, tz - TW, tx + TW, tz + TW, yb, top + 1.6);
+      const e = 0.9, yf = y0 + 3.4, c0 = [[-1, 1], [1, 1], [1, -1], [-1, -1]]; for (let k = 0; k < 4; k++) { const [ax, az] = c0[k], [bx, bz] = c0[(k + 1) % 4], P = (sx, sz, r, y) => [tx + sx * r, y, tz + sz * r]; gb.quad4('stone', P(ax, az, TW + e, yb), P(bx, bz, TW + e, yb), P(bx, bz, TW + 0.02, yf), P(ax, az, TW + 0.02, yf), [0, 0], [4, 0], [3.7, 1.6], [0.3, 1.6], [(ax + bx) / 2, 0.2, (az + bz) / 2]); } // the foot
+      for (const [sx, sz] of c0) quoins(tx + sx * TW, tz + sz * TW, sx, sz, yf, top - 1);
+      gb.tint = [0.85, 0.83, 0.8]; for (let k = 0; k < 9; k++) { const o = -TW + 0.25 + k * (2 * TW - 0.5) / 8; for (const sg of [-1, 1]) { gb.box(tx + o - 0.22, top - 1.0, tz + sg * TW - (sg < 0 ? 0.6 : 0), tx + o + 0.22, top - 0.3, tz + sg * TW + (sg > 0 ? 0.6 : 0), 'stone', 1, 1, { skip: '' }); gb.box(tx + sg * TW - (sg < 0 ? 0.6 : 0), top - 1.0, tz + o - 0.22, tx + sg * TW + (sg > 0 ? 0.6 : 0), top - 0.3, tz + o + 0.22, 'stone', 1, 1); } } // corbels
+      const R = TW + 0.6; gb.tint = OLD; gb.box(tx - R, top - 0.3, tz - R, tx + R, top + 0.1, tz + R, { side: 'stone', top: 'flag', bottom: 'stone' }, 3, 3);
+      battle(tx - R, tz - R, tx + R, tz - R + 0.5, top + 0.1); battle(tx - R, tz + R - 0.5, tx + R, tz + R, top + 0.1); battle(tx - R, tz - R + 0.5, tx - R + 0.5, tz + R - 0.5, top + 0.1); battle(tx + R - 0.5, tz - R + 0.5, tx + R, tz + R - 0.5, top + 0.1);
+      gb.box(tx - 3.4, top, tz - 2.8, tx + 1.8, top + 2.4, tz + 2.8, 'stone', 3, 3); gb.tint = null; gableRoof(gb, 'roofSlate', 'stone', tx - 3.4, tz - 2.8, tx + 1.8, tz + 2.8, top + 2.4, 2.8, 0.3, true); // the cap-house over the stair
+      gb.tint = OLD; for (const [y, o] of [[7.5, 0], [12.5, -1.8], [12.5, 1.8], [18, 0]]) for (const [nx, nz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) slit(tx + nx * TW + nz * o, y, tz + nz * TW + nx * o, nx, nz, y > 15 ? 0.7 : 0.42, y > 15 ? 1.4 : 1.2);
+      // its door, on the yard, over a few steps
+      { const dx = tx + TW + e * 0.6, dz = tz + 2.2, dy = g(dx + 1.2, dz); gb.tint = QUOIN; gb.box(tx + TW - 0.2, dy, dz - 0.95, dx + 0.25, dy + 2.75, dz + 0.95, 'ashlar', 1.4, 1.4); gb.tint = null; gb.quad('woodDark', [dx + 0.27, dy + 0.2, dz + 0.6], [0, 0, -1], [0, 1, 0], 1.2, 2.1, 1, 1); gb.tint = OLD; gb.box(dx, dy - 1, dz - 0.95, dx + 1.0, dy + 0.18, dz + 0.95, 'stone', 1.5, 1.5); }
+      // the beacon: an iron basket on its post over the south-east corner, by the flagstaff
+      gb.tint = null; const [bx, bz] = [tx + 3.7, tz + 3.7]; gb.box(bx - 0.12, top, bz - 0.12, bx + 0.12, top + 2.6, bz + 0.12, 'woodDark', 1, 1); gb.cyl('iron', bx, bz, 0.6, top + 2.6, top + 3.3, 8, 1, 1); gb.cyl('iron', bx, bz, 0.3, top + 2.35, top + 2.6, 8, 1, 1); gb.disc('woodDark', bx, top + 3.2, bz, 0.58, 8, 1);
+      const [wx, wz] = xfP(f, bx, bz); this.glowAt(S, wx, Y + top + 3.6, wz); const [px, pz] = [tx + 3.7, tz - 3.7]; gb.box(px - 0.1, top, pz - 0.1, px + 0.1, top + 8, pz + 0.1, 'woodDark', 1, 1); const [qx, qz] = xfP(f, px, pz); S.flags = [[qx, Y + top + 7.0, qz, 0.4]]; }
+
+    /* the guard house, against the wall beside the gate: its door on the road; the toll bar, a trough, the winter's wood */
+    { const x = -11.2, z = 7.0, y = low(x - 5.2, z - 3, x + 5.2, z + 3); gb.setXf(...xfP(f, x, z), KES.ang + Math.PI / 2, Y + y + 0.35); makeBuilding(area, gb, rng, { fp: { x0: -3.6, z0: -5, x1: 3.6, z1: 5 }, stories: 1, style: 'stone', roof: 'gable', roofKey: 'roofSlate', alongX: false, doorT: 0.5, found: 1.4, chimney: 1, pitch: 0.95 }); gb.xf = f;
+      const by = g(3.3, 9); gb.tint = null; gb.box(3.0, by - 0.4, 8.8, 3.3, by + 1.3, 9.1, 'woodDark', 1, 1); col(3.0, 8.8, 3.3, 9.1, by - 1, by + 1.3); // the toll bar's post, and the bar swung up
+      const c = Math.cos(1.05), sn = Math.sin(1.05), B0 = [3.15, by + 1.15, 8.95], q = (l, w) => [B0[0] - c * l + sn * w, B0[1] + sn * l + c * w]; for (const zz of [8.68, 8.8]) gb.quad4('woodDark', [...q(-1.1, -0.08), zz], [...q(5.4, -0.08), zz], [...q(5.4, 0.08), zz], [...q(-1.1, 0.08), zz], [0, 0], [4, 0], [4, 0.15], [0, 0.15], [0, 0, zz < 8.7 ? -1 : 1]); for (const w of [-0.08, 0.08]) gb.quad4('woodDark', [...q(-1.1, w), 8.68], [...q(5.4, w), 8.68], [...q(5.4, w), 8.8], [...q(-1.1, w), 8.8], [0, 0], [4, 0], [4, 0.1], [0, 0.1], [sn * Math.sign(w), c * Math.sign(w), 0]);
+      const wy = g(-19, 3.8) + 0.2; for (let k = 0; k < 3; k++) for (let j = 0; j < 5 - k; j++) gb.box(-20.2 + j * 0.62 + k * 0.31, wy - 0.1 + k * 0.42, 3.0, -19.66 + j * 0.62 + k * 0.31, wy + 0.3 + k * 0.42, 4.6, { side: 'woodDark', top: 'wood' }, 1, 1); col(-20.3, 3.0, -17.0, 4.6, wy - 1, wy + 1.1);
+      const ty = g(-7, 14); gb.tint = OLD; gb.box(-8.6, ty - 0.4, 13.6, -6.2, ty + 0.6, 14.4, { side: 'stone', top: null }, 1.5, 1.5); gb.tint = [0.5, 0.6, 0.7]; gb.quad('stone', [-8.5, ty + 0.5, 14.3], [1, 0, 0], [0, 0, -1], 2.2, 0.6, 2, 2); gb.tint = null; col(-8.6, 13.6, -6.2, 14.4, ty - 1, ty + 0.6); }
+    gb.tint = null; gb.xf = null;
+    for (let q = 0; q < 16; q++) { const sg = q % 2 ? 1 : -1, z = rng.range(-70, 60), x = kesMid(z) + sg * (kesFloor(sg > 0 ? 50 : -50, z) + rng.range(-3.5, 0)), X = S.x + x, Z = S.z + z, [lx, lz] = oLocal(f, X, Z); if (lz > -3 && lz < 20) continue; boulder(gb, 'boulder', X, H(X, Z), Z, rng.range(0.5, 1.5), rng); } // fallen rock at the foot of the crags
   },
   // the lighthouse at the tip of the headland, its keeper's cottage beside it
   gullscar(gb, S, H, area) {
@@ -5950,10 +6039,10 @@ const WaysProto = {
   // a road from a pass in to the ways of the country (or to `goal`): it starts on the border's line, where the next country's road ends
   passRoad(...a) { const g = this.passRoadGen(...a); let r; do r = g.next(); while (!r.done); return r.value; },
   *passRoadGen(P, goal, seed, avoid) {
-    const pre = [[P.x, P.z], [P.x + P.nx * 45, P.z + P.nz * 45]], r = yield* routeWildGen(pre[1], goal, seed, this.used, this.rc, TRC, { avoid, nodes: 140000 }); if (!r) return null;
+    const pre = P.pre || [[P.x, P.z], [P.x + P.nx * 45, P.z + P.nz * 45]], r = yield* routeWildGen(pre[pre.length - 1], goal, seed, this.used, this.rc, TRC, { avoid, nodes: 140000 }); if (!r) return null;
     let pts = pre.concat(r.path.slice(1));
     if (r.joined) { const [ex, ez] = pts[pts.length - 1]; let bp = null, bb = 1e9; for (const T of this.tracks) { if (T.lane) continue; for (const q of T) { const d = Math.hypot(q[0] - ex, q[1] - ez); if (d < bb) { bb = d; bp = q; } } } if (bp) pts.push(bp.slice()); }
-    const out = resampleEven(smoothPath(simplifyPath(pts, 3), 2), 3); out.joined = true; out.pass = P.f; out[0] = [P.x, P.z];
+    const out = resampleEven(smoothPath(simplifyPath(pts, 3), 2), 3); out.joined = true; if (P.f) out.pass = P.f; else { out.over = true; out.site = P.site; } out[0] = pre[0].slice();
     for (let q = 0; q < out.length; q += 2) { const i = Math.round(out[q][0] / TRC), j = Math.round(out[q][1] / TRC); for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) this.used.add((i + di) * 8192 + j + dj); }
     return out;
   },
@@ -5964,6 +6053,17 @@ const WaysProto = {
       let tp = null, bd = 1e9; for (const T of this.tracks) { if (T.lane) continue; for (let q = 0; q < T.length; q += 3) { const d = Math.hypot(T[q][0] - P.x, T[q][1] - P.z); if (d < bd) { bd = d; tp = T[q]; } } }
       const t = tp && this.passRoad(P, tp, 1300 + pi * 17 + WSEED * 97, avoid); if (t) list.push(t); else console.warn('no road to the pass at', P.x, P.z); });
     this.addLanes(list);
+  },
+  // a landmark's road on over its pass and down the far side (S.over), to the nearest way beyond the end of its own stretch, laid after everything
+  // else like the roads out: nothing planned moves for it, and it counts for nothing in what kind of way the others are (T.over)
+  farRoads() {
+    const S0 = this.K.settle, avoid = (x, z) => S0.near(x, z, 34) || S0.builds.some(b => Math.hypot(b.x - x, b.z - z) < 40) || POI.near(x, z, 16).length > 0;
+    SITES.filter(S => S.over).forEach((S, si) => { const [ex, ez] = S.over[S.over.length - 1], dx = ex - S.x, dz = ez - S.z, l = Math.hypot(dx, dz), cand = [];
+      this.tracks.forEach(T => { if (T.site === S.id || T.over) return; for (let q = 0; q < T.length; q += 3) { const [x, z] = T[q]; if (((x - ex) * dx + (z - ez) * dz) / l < 60) continue; cand.push([Math.hypot(x - ex, z - ez), T[q]]); } }); // (only ways that lie further on)
+      cand.sort((a, b) => a[0] - b[0]); let t = null; for (let k = 0, n = 0; k < cand.length && n < 3 && !t; k++) { const g = cand[k][1]; if (cand[k][0] > 5000) break; if (avoid(...g)) continue; n++; t = this.passRoad({ pre: S.over, site: S.id }, g, 1350 + si * 17 + WSEED * 97, avoid); const d = cand[k][0]; while (!t && k < cand.length - 1 && cand[k + 1][0] < d + 200) k++; }
+      if (!t) { console.warn('no way beyond', S.id); t = resampleEven(smoothPath(S.over, 2), 3); t.over = true; t.site = S.id; }
+      const ti = this.tracks.length; this.addLanes([t]); S.overTrack = ti;
+      for (const k of [S.track, ti]) { const T = this.tracks[k], H = this.trackH[k]; if (H) for (let q = 0; q < H.length; q++) { const r = Math.hypot(T[q][0] - S.x, T[q][1] - S.z); if (r < 150) H[q] = lerp(terrainRaw(T[q][0], T[q][1]), H[q], smoothstep(80, 150, r)); } } }); // (over the top both lie on the ground as it is: smoothed, they would cut the crest away under the gate)
   },
   // the ways of a country beyond the home one: a meeting place near its middle, a road in from each pass (the later ones join the earlier),
   // and a few tracks wandering out from the middle into the rest of it
@@ -6052,11 +6152,14 @@ function regradeHome() {
     for (let k = 0; k < m; k++) { const [x, z] = T[Math.min(L - 1, k * ST)]; if (!may(x, z)) continue; const d = terrainRaw(x, z) - homePlan(() => terrainRaw(x, z)); if (Math.abs(d) > 0.05) { D[k] = d; any = true; } }
     // and the Ninefold Stones' hilltop, widened for its henge after the plan was made (src/03_sites.js): there the land changes over tens of metres,
     // so a way takes its grade from the ground as it lies at every point, only a little smoothed, easing back to its old grade towards the hill's foot
-    const SN = SITES[1]; let fine = null;
-    for (let q = 0; q < L; q++) { const [x, z] = T[q], r = Math.hypot(x - SN.x, z - SN.z); if (r > 330) continue; const h = terrainRaw(x, z); if (Math.abs(h - homePlan(() => terrainRaw(x, z))) < 0.05) continue;
-      if (!fine) fine = new Float32Array(L).fill(NaN); fine[q] = h; }
-    if (fine) { let g = fine.map((h, q) => h === h ? h : H[q]); for (let it = 0; it < 2; it++) { const o = new Float32Array(L); for (let q = 0; q < L; q++) { let a = 0; for (let k = -2; k <= 2; k++) a += g[clamp(q + k, 0, L - 1)]; o[q] = a / 5; } g = o; }
-      fine = fine.map((h, q) => h === h ? (g[q] - H[q]) * (1 - smoothstep(240, 330, Math.hypot(T[q][0] - SN.x, T[q][1] - SN.z))) : 0); }
+    // (likewise the mountain Kestrel Tower stands on, reshaped into a pass: its ground changes over hundreds of metres, so the grade is smoothed as any track's is)
+    let fine = null;
+    for (const [SN, R0, R1, hw, its] of [[SITES[1], 240, 330, 2, 2], [SITES[3], 1200, 1360, 6, 4]]) {
+      if (T.box && (T.box[0] > SN.x + R1 || T.box[2] < SN.x - R1 || T.box[1] > SN.z + R1 || T.box[3] < SN.z - R1)) continue; let f = null;
+      for (let q = 0; q < L; q++) { const [x, z] = T[q], r = Math.hypot(x - SN.x, z - SN.z); if (r > R1) continue; const h = terrainRaw(x, z); if (Math.abs(h - homePlan(() => terrainRaw(x, z))) < 0.05) continue;
+        if (!f) f = new Float32Array(L).fill(NaN); f[q] = h; }
+      if (!f) continue; let g = f.map((h, q) => h === h ? h : H[q]); for (let it = 0; it < its; it++) { const o = new Float32Array(L); for (let q = 0; q < L; q++) { let a = 0; for (let k = -hw; k <= hw; k++) a += g[clamp(q + k, 0, L - 1)]; o[q] = a / (2 * hw + 1); } g = o; }
+      f = f.map((h, q) => h === h ? (g[q] - H[q]) * (1 - smoothstep(R0, R1, Math.hypot(T[q][0] - SN.x, T[q][1] - SN.z))) : 0); fine = fine ? fine.map((v, q) => v + f[q]) : f; }
     if (!any && !fine) return;
     let dl = new Float32Array(L); if (any) for (let q = 0; q < L; q++) { const f = q / ST, k = Math.min(m - 2, Math.floor(f)); dl[q] = lerp(D[k], D[k + 1], clamp(f - k, 0, 1)); }
     for (let it = 0; it < 4; it++) { const o = new Float32Array(L); for (let q = 0; q < L; q++) { let a = 0; for (let k = -6; k <= 6; k++) a += dl[clamp(q + k, 0, L - 1)]; o[q] = a / 13; } dl = o; }
@@ -13130,6 +13233,7 @@ function portraitOf(e) {
 // docs/CHANGES.md, put in by build.py as [{ n, date, text }], newest first; the newest entry is the version.
 // (Run from src/ unbuilt, the list is empty and the title shows no version.)
 const CHANGES = [
+{"n": 29, "date": "25 Dec 2026", "text": "Kestrel Tower now keeps a real mountain pass. The road climbs to a narrow notch between two peaks and goes through an open gate under the tower, with a guard house beside it and a wall into the rock on both sides. It no longer ends there: it runs on down the far side to the villages beyond."},
 {"n": 28, "date": "24 Dec 2026", "text": "Wayside crosses, shrines and wells no longer line the roads every couple of hundred metres: you pass one about every 600–700 m, as was meant."},
 {"n": 27, "date": "24 Dec 2026", "text": "The Ninefold Stones are three times as wide: nine great stones, taller and heavier, inside a ditch and a bank round the hilltop, and a darker king stone standing alone on a shoulder of the hill beside the way up. A journey up their road now stops on the causeway, with the whole ring ahead."},
 {"n": 26, "date": "16 Dec 2026", "text": "Villages, hamlets, farms and windmills can be seen from much further off, over a kilometre where the land and the weather allow, so there is more ahead to walk towards. After dark their lit windows show from afar."},

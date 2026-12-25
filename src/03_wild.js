@@ -139,10 +139,10 @@ const WaysProto = {
   // a road from a pass in to the ways of the country (or to `goal`): it starts on the border's line, where the next country's road ends
   passRoad(...a) { const g = this.passRoadGen(...a); let r; do r = g.next(); while (!r.done); return r.value; },
   *passRoadGen(P, goal, seed, avoid) {
-    const pre = [[P.x, P.z], [P.x + P.nx * 45, P.z + P.nz * 45]], r = yield* routeWildGen(pre[1], goal, seed, this.used, this.rc, TRC, { avoid, nodes: 140000 }); if (!r) return null;
+    const pre = P.pre || [[P.x, P.z], [P.x + P.nx * 45, P.z + P.nz * 45]], r = yield* routeWildGen(pre[pre.length - 1], goal, seed, this.used, this.rc, TRC, { avoid, nodes: 140000 }); if (!r) return null;
     let pts = pre.concat(r.path.slice(1));
     if (r.joined) { const [ex, ez] = pts[pts.length - 1]; let bp = null, bb = 1e9; for (const T of this.tracks) { if (T.lane) continue; for (const q of T) { const d = Math.hypot(q[0] - ex, q[1] - ez); if (d < bb) { bb = d; bp = q; } } } if (bp) pts.push(bp.slice()); }
-    const out = resampleEven(smoothPath(simplifyPath(pts, 3), 2), 3); out.joined = true; out.pass = P.f; out[0] = [P.x, P.z];
+    const out = resampleEven(smoothPath(simplifyPath(pts, 3), 2), 3); out.joined = true; if (P.f) out.pass = P.f; else { out.over = true; out.site = P.site; } out[0] = pre[0].slice();
     for (let q = 0; q < out.length; q += 2) { const i = Math.round(out[q][0] / TRC), j = Math.round(out[q][1] / TRC); for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) this.used.add((i + di) * 8192 + j + dj); }
     return out;
   },
@@ -153,6 +153,17 @@ const WaysProto = {
       let tp = null, bd = 1e9; for (const T of this.tracks) { if (T.lane) continue; for (let q = 0; q < T.length; q += 3) { const d = Math.hypot(T[q][0] - P.x, T[q][1] - P.z); if (d < bd) { bd = d; tp = T[q]; } } }
       const t = tp && this.passRoad(P, tp, 1300 + pi * 17 + WSEED * 97, avoid); if (t) list.push(t); else console.warn('no road to the pass at', P.x, P.z); });
     this.addLanes(list);
+  },
+  // a landmark's road on over its pass and down the far side (S.over), to the nearest way beyond the end of its own stretch, laid after everything
+  // else like the roads out: nothing planned moves for it, and it counts for nothing in what kind of way the others are (T.over)
+  farRoads() {
+    const S0 = this.K.settle, avoid = (x, z) => S0.near(x, z, 34) || S0.builds.some(b => Math.hypot(b.x - x, b.z - z) < 40) || POI.near(x, z, 16).length > 0;
+    SITES.filter(S => S.over).forEach((S, si) => { const [ex, ez] = S.over[S.over.length - 1], dx = ex - S.x, dz = ez - S.z, l = Math.hypot(dx, dz), cand = [];
+      this.tracks.forEach(T => { if (T.site === S.id || T.over) return; for (let q = 0; q < T.length; q += 3) { const [x, z] = T[q]; if (((x - ex) * dx + (z - ez) * dz) / l < 60) continue; cand.push([Math.hypot(x - ex, z - ez), T[q]]); } }); // (only ways that lie further on)
+      cand.sort((a, b) => a[0] - b[0]); let t = null; for (let k = 0, n = 0; k < cand.length && n < 3 && !t; k++) { const g = cand[k][1]; if (cand[k][0] > 5000) break; if (avoid(...g)) continue; n++; t = this.passRoad({ pre: S.over, site: S.id }, g, 1350 + si * 17 + WSEED * 97, avoid); const d = cand[k][0]; while (!t && k < cand.length - 1 && cand[k + 1][0] < d + 200) k++; }
+      if (!t) { console.warn('no way beyond', S.id); t = resampleEven(smoothPath(S.over, 2), 3); t.over = true; t.site = S.id; }
+      const ti = this.tracks.length; this.addLanes([t]); S.overTrack = ti;
+      for (const k of [S.track, ti]) { const T = this.tracks[k], H = this.trackH[k]; if (H) for (let q = 0; q < H.length; q++) { const r = Math.hypot(T[q][0] - S.x, T[q][1] - S.z); if (r < 150) H[q] = lerp(terrainRaw(T[q][0], T[q][1]), H[q], smoothstep(80, 150, r)); } } }); // (over the top both lie on the ground as it is: smoothed, they would cut the crest away under the gate)
   },
   // the ways of a country beyond the home one: a meeting place near its middle, a road in from each pass (the later ones join the earlier),
   // and a few tracks wandering out from the middle into the rest of it
@@ -241,11 +252,14 @@ function regradeHome() {
     for (let k = 0; k < m; k++) { const [x, z] = T[Math.min(L - 1, k * ST)]; if (!may(x, z)) continue; const d = terrainRaw(x, z) - homePlan(() => terrainRaw(x, z)); if (Math.abs(d) > 0.05) { D[k] = d; any = true; } }
     // and the Ninefold Stones' hilltop, widened for its henge after the plan was made (src/03_sites.js): there the land changes over tens of metres,
     // so a way takes its grade from the ground as it lies at every point, only a little smoothed, easing back to its old grade towards the hill's foot
-    const SN = SITES[1]; let fine = null;
-    for (let q = 0; q < L; q++) { const [x, z] = T[q], r = Math.hypot(x - SN.x, z - SN.z); if (r > 330) continue; const h = terrainRaw(x, z); if (Math.abs(h - homePlan(() => terrainRaw(x, z))) < 0.05) continue;
-      if (!fine) fine = new Float32Array(L).fill(NaN); fine[q] = h; }
-    if (fine) { let g = fine.map((h, q) => h === h ? h : H[q]); for (let it = 0; it < 2; it++) { const o = new Float32Array(L); for (let q = 0; q < L; q++) { let a = 0; for (let k = -2; k <= 2; k++) a += g[clamp(q + k, 0, L - 1)]; o[q] = a / 5; } g = o; }
-      fine = fine.map((h, q) => h === h ? (g[q] - H[q]) * (1 - smoothstep(240, 330, Math.hypot(T[q][0] - SN.x, T[q][1] - SN.z))) : 0); }
+    // (likewise the mountain Kestrel Tower stands on, reshaped into a pass: its ground changes over hundreds of metres, so the grade is smoothed as any track's is)
+    let fine = null;
+    for (const [SN, R0, R1, hw, its] of [[SITES[1], 240, 330, 2, 2], [SITES[3], 1200, 1360, 6, 4]]) {
+      if (T.box && (T.box[0] > SN.x + R1 || T.box[2] < SN.x - R1 || T.box[1] > SN.z + R1 || T.box[3] < SN.z - R1)) continue; let f = null;
+      for (let q = 0; q < L; q++) { const [x, z] = T[q], r = Math.hypot(x - SN.x, z - SN.z); if (r > R1) continue; const h = terrainRaw(x, z); if (Math.abs(h - homePlan(() => terrainRaw(x, z))) < 0.05) continue;
+        if (!f) f = new Float32Array(L).fill(NaN); f[q] = h; }
+      if (!f) continue; let g = f.map((h, q) => h === h ? h : H[q]); for (let it = 0; it < its; it++) { const o = new Float32Array(L); for (let q = 0; q < L; q++) { let a = 0; for (let k = -hw; k <= hw; k++) a += g[clamp(q + k, 0, L - 1)]; o[q] = a / (2 * hw + 1); } g = o; }
+      f = f.map((h, q) => h === h ? (g[q] - H[q]) * (1 - smoothstep(R0, R1, Math.hypot(T[q][0] - SN.x, T[q][1] - SN.z))) : 0); fine = fine ? fine.map((v, q) => v + f[q]) : f; }
     if (!any && !fine) return;
     let dl = new Float32Array(L); if (any) for (let q = 0; q < L; q++) { const f = q / ST, k = Math.min(m - 2, Math.floor(f)); dl[q] = lerp(D[k], D[k + 1], clamp(f - k, 0, 1)); }
     for (let it = 0; it < 4; it++) { const o = new Float32Array(L); for (let q = 0; q < L; q++) { let a = 0; for (let k = -6; k <= 6; k++) a += dl[clamp(q + k, 0, L - 1)]; o[q] = a / 13; } dl = o; }
