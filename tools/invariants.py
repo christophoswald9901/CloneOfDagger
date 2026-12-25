@@ -29,8 +29,8 @@ CHECKS = r"""(()=>{const g=__game,W=g.Wild,L=g.LAND,SEA=-0.8,out=[];
  { let n=0; check('tracks.dry','no track runs into the sea, a lake or a river too wide to ford (5 m; the game fords under 4.5 m) except on its bridges',()=>n,bad=>{T.forEach((t,ti)=>{let last=-99; for(let q=0;q<t.length;q+=2){n++; const [x,z]=t[q]; if(onBridge(ti,q)) continue;
    const h=H(x,z), rv=g.riverNear(x,z,30), deep=rv&&rv.d<rv.w/2-0.5&&rv.w>=5, wet=h<SEA+0.2||g.hallWet(x,z)||deep; if(wet&&q-last>20){last=q; bad({track:ti,site:t.site||null,at:at(x,z),ground:+h.toFixed(1),river:rv?r1(rv.w):0});}}});}); }
  { let n=0; check('tracks.walls','no track runs inside a town wall',()=>n,bad=>{T.forEach((t,ti)=>{for(let q=0;q<t.length;q+=2){n++; const [x,z]=t[q]; for(const Tn of TN) if(Tn.inside(x,z,-2)){bad({track:ti,site:t.site||null,at:at(x,z)}); q=1e9; break;}}});}); }
- { let n=0; check('tracks.solids','no track runs through a landmark building, wall or monument',()=>n,bad=>{const C=g.Sites.cols; T.forEach((t,ti)=>{for(let q=0;q<t.length;q+=2){n++; const [x,z]=t[q], h=H(x,z);
-   for(const c of C){ if(x<c.x0-1||x>c.x1+1||z<c.z0-1||z>c.z1+1||c.y1<h+0.5) continue; if(c.o?inObb(c.o,x,z,0.3):true){bad({track:ti,site:t.site||null,at:at(x,z),solidTop:+(c.y1-h).toFixed(1)}); q=1e9; break;} }}});}); }
+ { let n=0; check('tracks.solids','no track runs through a landmark building, wall or monument (under an arch it needs 3.5 m of headroom)',()=>n,bad=>{const C=g.Sites.cols; T.forEach((t,ti)=>{for(let q=0;q<t.length;q+=2){n++; const [x,z]=t[q], h=H(x,z);
+   for(const c of C){ if(x<c.x0-1||x>c.x1+1||z<c.z0-1||z>c.z1+1||c.y1<h+0.5||c.y0>h+3.5) continue; if(c.o?inObb(c.o,x,z,0.3):true){bad({track:ti,site:t.site||null,at:at(x,z),solidTop:+(c.y1-h).toFixed(1)}); q=1e9; break;} }}});}); }
  check('bridges.clear','every bridge deck stands at least 1 m above its river',()=>W.bridges.length,bad=>{for(const b of W.bridges) if(b.deck<b.wl+1) bad({at:at(b.x,b.z),deck:+(b.deck-b.wl).toFixed(2)});});
 
  /* ---- places, farmsteads, landmarks ---- */
