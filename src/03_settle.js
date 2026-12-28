@@ -318,7 +318,7 @@ const SettleProto = {
     const nearNodes = (x, z, r, f) => { for (let i = Math.floor((x - r) / HC); i <= Math.floor((x + r) / HC); i++) for (let j = Math.floor((z - r) / HC); j <= Math.floor((z + r) / HC); j++) { const l = hash.get(i * 100003 + j); if (l) for (const k of l) if (Math.hypot(X[k] - x, Z[k] - z) < r) f(k); } };
     // where the ways meet: each end of a way joins the nearest point of another
     const links = new Map(), junc = [], addL = (a, b) => { for (const [u, v] of [[a, b], [b, a]]) { let l = links.get(u); if (!l) links.set(u, l = []); l.push(v); } };
-    TT.forEach((T, ti) => { for (const q of [0, T.length - 1]) { const k = off[ti] + q; let bj = -1, bd = 40; nearNodes(X[k], Z[k], 40, j => { if (TI[j] === ti) return; const d = Math.hypot(X[j] - X[k], Z[j] - Z[k]); if (d < bd) { bd = d; bj = j; } }); if (bj >= 0) { addL(k, bj); junc.push([X[k], Z[k]]); } } });
+    TT.forEach((T, ti) => { for (const q of [0, T.length - 1]) { const k = off[ti] + q; let bj = -1, bd = 40; nearNodes(X[k], Z[k], 40, j => { if (TI[j] === ti || (TT[TI[j]].over && !T.over)) return; const d = Math.hypot(X[j] - X[k], Z[j] - Z[k]); if (d < bd) { bd = d; bj = j; } }); if (bj >= 0) { if (!T.over) addL(k, bj); junc.push([X[k], Z[k]]); } } }); // (a road laid over a pass after the plan (T.over) carries none of its trade)
     const walk = srcs => { const dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), hp = new _Heap(); for (const k of srcs) { dist[k] = 0; hp.push(0, k); }
       const relax = (k, j) => { const nd = dist[k] + Math.hypot(X[j] - X[k], Z[j] - Z[k]) + 0.01; if (nd < dist[j]) { dist[j] = nd; prev[j] = k; hp.push(nd, j); } };
       while (hp.size) { const k = hp.pop(); if (k > 0 && TI[k - 1] === TI[k]) relax(k, k - 1); if (k < N - 1 && TI[k + 1] === TI[k]) relax(k, k + 1); const l = links.get(k); if (l) for (const j of l) relax(k, j); }
@@ -445,7 +445,7 @@ const Settle = {
   plan() { const K = World.home, S = K.settle = makeSettle(K); homePlan(() => { const g = S.planGen(); while (!g.next().done); });
 },
   // the home country's roads out through the passes, and the kinds of way (after the places are planned, so they are where they always were)
-  finishHome() { const K = World.home, o = World.only; World.only = K; try { K.ways.homePasses(); K.settle.classifyWays(); } finally { World.only = o; } },
+  finishHome() { const K = World.home, o = World.only; World.only = K; try { K.ways.homePasses(); K.ways.farRoads(); K.settle.classifyWays(); } finally { World.only = o; } },
   of(x, z) { const K = World.only || World.at(x, z); return K && K.settle && K.settle.ready ? K.settle : null; },
   each(x0, z0, x1, z1, m, f) { if (World.only) { const S = World.only.settle; if (S && S.blockHash) f(S); return; } for (const K of World.inBox(x0, z0, x1, z1, m)) if (K.settle && K.settle.ready) f(K.settle); },
   get list() { return World.only ? (World.only.settle ? World.only.settle.list : []) : World.all('places'); },
