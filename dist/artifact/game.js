@@ -12986,7 +12986,7 @@ function portraitOf(e) {
 // docs/CHANGES.md, put in by build.py as [{ n, date, text }], newest first; the newest entry is the version.
 // (Run from src/ unbuilt, the list is empty and the title shows no version.)
 const CHANGES = [
-{"n": 29, "date": "25 Dec 2026", "text": "Kestrel Tower now keeps a real mountain pass. The road climbs to a narrow notch between two peaks and goes through an open gate under the tower, with a guard house beside it and a wall into the rock on both sides. It no longer ends there: it runs on down the far side to the villages beyond."},
+{"n": 29, "date": "28 Dec 2026", "text": "Kestrel Tower now keeps a real mountain pass. The road climbs to a narrow notch between two peaks and goes through an open gate under the tower, with a guard house beside it and a wall into the rock on both sides. It no longer ends there: it runs on down the far side to the villages beyond."},
 {"n": 28, "date": "24 Dec 2026", "text": "Wayside crosses, shrines and wells no longer line the roads every couple of hundred metres: you pass one about every 600–700 m, as was meant."},
 {"n": 27, "date": "24 Dec 2026", "text": "The Ninefold Stones are three times as wide: nine great stones, taller and heavier, inside a ditch and a bank round the hilltop, and a darker king stone standing alone on a shoulder of the hill beside the way up. A journey up their road now stops on the causeway, with the whole ring ahead."},
 {"n": 26, "date": "16 Dec 2026", "text": "Villages, hamlets, farms and windmills can be seen from much further off, over a kilometre where the land and the weather allow, so there is more ahead to walk towards. After dark their lit windows show from afar."},
